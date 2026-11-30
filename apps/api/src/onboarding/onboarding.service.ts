@@ -528,6 +528,15 @@ export class OnboardingService {
             plan: "PRO",
           },
         });
+      } else if (!distro.active || distro.type !== "DISTRIBUTOR") {
+        // Son piezas fijas del recorrido: si alguien las desactivó, el vínculo existe
+        // pero la búsqueda no las muestra (solo cuenta proveedores activos) y el
+        // recorrido queda sin productos. Se reactivan.
+        distro = await this.prisma.tenant.update({
+          where: { id: distro.id },
+          data: { active: true, type: "DISTRIBUTOR", managedByPlatform: true },
+        });
+        this.logger.warn(`Distribuidor demo ${demo.providerKey} estaba desactivado: reactivado para el recorrido`);
       }
       distributors.push(distro);
 

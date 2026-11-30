@@ -26,6 +26,17 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.35.2",
+    date: "2026-11-30",
+    title: "Recorrido guiado con productos de prueba",
+    changes: [
+      {
+        kind: "fixed",
+        text: "En el recorrido guiado de un comercio nuevo, la búsqueda podía no traer ningún producto de los distribuidores de prueba y no se podía seguir al paso del carrito.",
+      },
+    ],
+  },
+  {
     version: "2.35.1",
     date: "2026-11-30",
     title: "Registrarse con otra sesión abierta",
