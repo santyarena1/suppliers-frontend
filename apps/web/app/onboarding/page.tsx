@@ -14,7 +14,7 @@ import { invalidateMyModules } from "@/lib/permissions";
 import { archivo, chivoMono } from "@/app/(marketing)/fonts";
 import "../(marketing)/landing.css";
 import "./onboarding.css";
-import { clearTrialPlan, readTrialPlan } from "@/lib/trial-plan";
+import { clearTrialPlan, readTrialPlan, TRIAL_DAYS } from "@/lib/trial-plan";
 import SupplierJoinCard from "@/components/onboarding/SupplierJoinCard";
 import TeamJoinCard from "@/components/team/TeamJoinCard";
 import JoinRequestCard from "@/components/onboarding/JoinRequestCard";
@@ -209,7 +209,7 @@ function OnboardingInner() {
               ? "Tu espacio para vender en NODO lo armamos con vos. Dejanos tus datos y te contactamos en menos de 24 h hábiles."
               : audience === "TEAM" || audience === "REQUEST"
               ? "Para usar NODO necesitás una organización. Entrá con el código que te pasaron o pedile al dueño que te sume."
-              : "Es un solo paso. Después te mostramos toda la app con dos distribuidores de prueba, en unos 5 minutos."}
+              : `Es un solo paso. Tu comercio arranca con ${TRIAL_DAYS} días de prueba gratis de NODO Pro, sin tarjeta. Después te mostramos toda la app con dos distribuidores de prueba, en unos 5 minutos.`}
           </p>
           {audience === "RETAILER" && (
           <ol className="ob__steps">

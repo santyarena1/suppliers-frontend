@@ -327,6 +327,16 @@ export class SubscriptionsService {
   async paymentNotice(tenant: TenantContext, dto: PaymentNoticeDto) {
     if (tenant.tenantType !== "RETAILER") throw new NotFoundException("Esta organización no tiene suscripción");
     const sub = await this.ensure(tenant.tenantId);
+    // El mismo número de operación ya avisado (p. ej. la vuelta de Mercado Pago
+    // recargada, o «Ya pagué» después del aviso automático): no se avisa dos veces.
+    const reference = dto.reference?.trim() || null;
+    if (reference) {
+      const repeated = await this.prisma.subscriptionEvent.findFirst({
+        where: { tenantId: tenant.tenantId, type: "PAYMENT_NOTICE", data: { path: ["reference"], equals: reference } },
+        select: { id: true },
+      });
+      if (repeated) return { received: true, duplicate: true };
+    }
     await this.prisma.subscriptionEvent.create({
       data: {
         tenantId: tenant.tenantId,
@@ -734,6 +744,14 @@ export class SubscriptionsService {
 
   private canManage(tenant: TenantContext): boolean {
     return tenant.tenantRole === "OWNER" || tenant.tenantRole === "ADMIN" || tenant.permissions.includes("team.manage");
+  }
+
+  /** Pagar el plan (link de Mercado Pago): mismas personas que pueden cambiarlo. */
+  assertCanPay(tenant: TenantContext) {
+    if (tenant.tenantType !== "RETAILER") throw new NotFoundException("Esta organización no tiene suscripción");
+    if (!this.canManage(tenant)) {
+      throw new ForbiddenException("Solo el dueño o un administrador de la organización pueden pagar el plan. Avisale a quien lo maneja.");
+    }
   }
 
   private assertCanManage(tenant: TenantContext) {

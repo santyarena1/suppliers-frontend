@@ -13,6 +13,18 @@ import NodoWordmark from "@/components/NodoWordmark";
 import DataField from "@/components/landing/DataField";
 import GoogleSignInButton, { googleSignInEnabled } from "@/components/GoogleSignInButton";
 import TeamCodeField from "@/components/team/TeamCodeField";
+import { rememberTrialPlan, TRIAL_DAYS } from "@/lib/trial-plan";
+import {
+  PASSWORD_HINT,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  USERNAME_HINT,
+  USERNAME_MAX,
+  USERNAME_MIN,
+  USERNAME_PATTERN_ATTR,
+  registerAccount,
+  signupProblem,
+} from "@/lib/signup";
 import "../(marketing)/landing.css";
 import "../login/login.css";
 
@@ -29,17 +41,18 @@ export default function RegisterPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (password !== confirm) {
-      setError("Las contraseñas no coinciden");
+    const problem = signupProblem({ username, email, password, confirm });
+    if (problem) {
+      setError(problem);
       return;
     }
     setError("");
     setLoading(true);
     try {
-      await authApi.register(username, email, password);
-      router.push(`/verify-email?email=${encodeURIComponent(email.trim())}`);
+      rememberTrialPlan("PRO");
+      router.push(await registerAccount({ username, email, password }));
     } catch (err: unknown) {
-      setError(apiFailure(err).message || "Error al registrarse. Intentá de nuevo.");
+      setError(err instanceof Error && err.message ? err.message : "No se pudo crear la cuenta. Probá de nuevo.");
       setLoading(false);
     }
   }
@@ -47,6 +60,7 @@ export default function RegisterPage() {
   async function handleGoogle(idToken: string) {
     setError("");
     setLoading(true);
+    rememberTrialPlan("PRO");
     try {
       const res = await authApi.google(idToken);
       rememberLastLogin({ method: "google", identifier: "" });
@@ -88,6 +102,9 @@ export default function RegisterPage() {
           <section className="lnd-panel lnd-panel--sheer lgn__card">
             <p className="lnd-label">Registro</p>
             <h2 className="lgn__title">Crear cuenta</h2>
+            <p className="lgn__lead" style={{ marginTop: "0.85rem", fontSize: "0.88rem" }}>
+              Probás NODO Pro {TRIAL_DAYS} días gratis, sin tarjeta. Después pagás el plan para seguir.
+            </p>
 
             {error && (
               <p className="lgn__msg is-bad">
@@ -108,7 +125,14 @@ export default function RegisterPage() {
                   required
                   autoFocus
                   autoComplete="username"
+                  minLength={USERNAME_MIN}
+                  maxLength={USERNAME_MAX}
+                  pattern={USERNAME_PATTERN_ATTR}
+                  title={USERNAME_HINT}
+                  autoCapitalize="none"
+                  spellCheck={false}
                 />
+                <span className="lgn__hint">{USERNAME_HINT}</span>
               </label>
 
               <label className="lgn__row" data-field-row>
@@ -134,9 +158,10 @@ export default function RegisterPage() {
                   className="lnd-input"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mínimo 8 caracteres"
+                  placeholder={PASSWORD_HINT}
                   required
-                  minLength={8}
+                  minLength={PASSWORD_MIN}
+                  maxLength={PASSWORD_MAX}
                   autoComplete="new-password"
                 />
               </label>

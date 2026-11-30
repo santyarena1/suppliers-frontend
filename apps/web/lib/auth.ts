@@ -164,6 +164,11 @@ export function clearSession() {
   localStorage.removeItem(ADMIN_USER_KEY);
   // El vínculo con una marca pedido desde su link no pasa a la próxima persona que entre.
   localStorage.removeItem("nodo.pendingBrandLink");
+  // Tampoco el código de equipo pendiente (lib/teamInvites.ts) ni el plan de prueba
+  // elegido en la landing (lib/trial-plan.ts). Claves repetidas a mano: importar esos
+  // módulos acá cerraría un ciclo con lib/api.
+  localStorage.removeItem("nodo:pending-team-code");
+  localStorage.removeItem("nodo.trialPlan");
   deleteCookie(COOKIE);
   announceSession();
 }

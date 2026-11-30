@@ -22,6 +22,15 @@ Contrato entre `apps/web` y `apps/api`. Actualizado con el rediseño del buscado
 - **Estado**: IMPLEMENTADO
 - **Notas**: El mail es el canal de la cuenta: no hay opt-in ni casilla de “puede o no recibir información”. El código dura 15 minutos, 5 intentos, reenvío cada 60s; se guarda hasheado (SHA-256 + `EMAIL_CODE_PEPPER` o `JWT_SECRET`). Cuentas ya existentes, altas de admin/equipo y placeholders `@nodo.internal` nacen verificadas. Envío: `RESEND_API_KEY` o SMTP (`SMTP_HOST`…). En desarrollo, si no hay proveedor, el cuerpo va al log. Front: `/verify-email`.
 
+### [FEATURE] Alta: corregir el mail de un registro sin confirmar — 2026-11-30
+- **Método**: POST
+- **Ruta**: `/auth/register` (mismo endpoint, sin ruta nueva)
+- **Auth**: público (Turnstile, throttle 10/min)
+- **Body / Params**: `{ username, email, password }`. Validación: usuario 3–32 caracteres, solo `A-Z a-z 0-9 . _ -` (sin espacios ni `@`); mail válido (≤160); contraseña 8–128. Los mensajes vienen en castellano en `message` (el filtro de errores devuelve el primer motivo en vez de "Error de validación").
+- **Respuesta esperada**: igual que el alta: `{ id, username, email, needsVerification: true }`. Doble envío dentro del minuto: **400** `{ code: "RESEND_COOLDOWN", details: { email } }` (la web va a `/verify-email?email=…&reciente=1`).
+- **Estado**: IMPLEMENTADO
+- **Notas**: si el usuario o el mail ya son de una cuenta **sin confirmar**, creada con contraseña, sin Google, sin `mustSetupAccount`, sin membresías, y la contraseña coincide, se actualiza el mail (y/o el usuario) y se manda un código nuevo; el código anterior deja de valer. Si no, 409 como siempre ("El nombre de usuario ya está en uso" / "El email ya está registrado"). La web lo usa desde «¿Mail equivocado? Corregilo» en `/verify-email`. Desde el login con `EMAIL_NOT_VERIFIED` la web va a `/verify-email?…&desde=login` y pide un código (`/auth/resend-verification`) mostrando el resultado real. Cron diario 04:40 AR (`UnverifiedCleanupService`): borra altas sin confirmar de más de 48 h sin ninguna relación (membresías, pedidos, carrito, credenciales, auditoría, chat…); respeta `CRON_DISABLED`.
+
 ### [FEATURE] Login con Google
 - **Método**: POST
 - **Ruta**: `/auth/google`
@@ -1399,7 +1408,16 @@ pedido (carrito de NODO) no sirven como costo real de un pedido en esquema.
 - **Body / Params**: nada
 - **Respuesta esperada**: `{ url, dynamic, amountUsd, amountArs, rate }`. Con `MERCADOPAGO_ACCESS_TOKEN` en el servidor, `url` es un Checkout Pro armado en el momento por la cuota vigente (plan o precio pactado + módulos) en pesos al dólar oficial (dolarapi, venta), `external_reference: nodo-sub:<tenantId>`. Sin token, `dynamic: false` y el link fijo de siempre.
 - **Estado**: IMPLEMENTADO
-- **Notas**: el pago todavía se registra con «Ya pagué» o desde el admin; falta el aviso automático de Mercado Pago (webhook).
+- **Notas**: el pago todavía se registra con «Ya pagué» o desde el admin; falta el aviso automático de Mercado Pago (webhook). Desde 2026-11-30: solo `OWNER`/`ADMIN` o `team.manage` (403 con el motivo; la web lo muestra y no abre nada). Con `dynamic: false` la web muestra `amountUsd` al lado del botón («El link es genérico: pagá exactamente …»). La vuelta (`/suscripcion?mp=ok|pendiente|error`) muestra un aviso; con `ok`/`pendiente` la web manda sola `POST /my/subscription/payment-notice` con `reference` = `payment_id` (o `collection_id`).
+
+### [FEATURE] Aviso de pago sin duplicados — 2026-11-30
+- **Método**: POST
+- **Ruta**: `/my/subscription/payment-notice`
+- **Auth**: Bearer token requerido (comercio RETAILER)
+- **Body / Params**: `{ reference?, message? }`
+- **Respuesta esperada**: `{ received: true }`; si ya hay un aviso del mismo comercio con el mismo `reference`: `{ received: true, duplicate: true }` y no se crea evento ni aviso al admin.
+- **Estado**: IMPLEMENTADO
+- **Notas**: evita el doble aviso entre la vuelta automática de Mercado Pago y «Ya pagué» con el mismo número de operación, o al recargar.
 
 ### [FEATURE] Facturas: número de parte y EAN por renglón — 2026-11-19
 - **Método**: GET

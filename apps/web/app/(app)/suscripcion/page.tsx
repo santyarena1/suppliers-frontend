@@ -8,7 +8,7 @@ import PlanComparison from "@/components/subscription/PlanComparison";
 import ModulesCard from "@/components/subscription/ModulesCard";
 import { invalidateMyProviders, subscriptionApi } from "@/lib/api";
 import { formatUsd, PLAN_CATALOG, type MySubscription, type TenantPlan } from "@/lib/plans";
-import { invalidateSubscription, useSubscription } from "@/lib/subscription";
+import { invalidateSubscription, trialExpiredUnpaid, useSubscription } from "@/lib/subscription";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import { NODO_WHATSAPP_LABEL } from "@/lib/contact";
 import MercadoPagoButton from "@/components/subscription/MercadoPagoButton";
@@ -62,6 +62,8 @@ export default function SubscriptionPage() {
             </p>
           )}
 
+          <MercadoPagoReturn />
+
           {loading ? (
             <div className="flex justify-center py-16">
               <Loader2 className="w-5 h-5 animate-spin text-brand-500" />
@@ -97,6 +99,113 @@ export default function SubscriptionPage() {
   );
 }
 
+type MpReturn = "ok" | "pendiente" | "error";
+
+/**
+ * Vuelta de Mercado Pago (`back_urls`: ?mp=ok|pendiente|error). Con pago aprobado
+ * o pendiente se manda solo el aviso «Ya pagué» con el número de operación, una
+ * vez por operación (el API también descarta un número ya avisado). Después se
+ * limpia la URL para que recargar no repita nada.
+ */
+function MercadoPagoReturn() {
+  const [state, setState] = useState<{ status: MpReturn; noticed: "sending" | "sent" | "failed" | null } | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("mp");
+    if (raw !== "ok" && raw !== "pendiente" && raw !== "error") return;
+    const status: MpReturn = raw;
+    const reference = (params.get("payment_id") || params.get("collection_id") || "").trim();
+    const validRef = reference && reference !== "null" ? reference : "";
+
+    // La URL queda limpia: recargar no vuelve a mostrar ni a avisar.
+    ["mp", "payment_id", "collection_id", "collection_status", "status", "external_reference", "payment_type", "merchant_order_id", "preference_id", "site_id", "processing_mode", "merchant_account_id"].forEach((k) =>
+      params.delete(k)
+    );
+    const rest = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+
+    if (status === "error") {
+      setState({ status, noticed: null });
+      return;
+    }
+    const key = `nodo.mpNotice.${validRef || `${status}-${new Date().toISOString().slice(0, 10)}`}`;
+    let already = false;
+    try {
+      already = window.sessionStorage.getItem(key) === "1";
+    } catch {
+      /* sin storage: el API descarta el repetido si hay número */
+    }
+    if (already) {
+      setState({ status, noticed: "sent" });
+      return;
+    }
+    setState({ status, noticed: "sending" });
+    subscriptionApi
+      .paymentNotice({
+        reference: validRef || undefined,
+        message:
+          status === "ok"
+            ? "Aviso automático: volvió de Mercado Pago con el pago aprobado."
+            : "Aviso automático: volvió de Mercado Pago con el pago pendiente.",
+      })
+      .then(() => {
+        try {
+          window.sessionStorage.setItem(key, "1");
+        } catch {
+          /* nada */
+        }
+        setState({ status, noticed: "sent" });
+        invalidateSubscription();
+      })
+      .catch(() => setState({ status, noticed: "failed" }));
+  }, []);
+
+  if (!state) return null;
+
+  if (state.status === "error") {
+    return (
+      <div role="alert" className="flex gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
+        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-300" />
+        <div className="text-sm">
+          <p className="font-semibold text-white">El pago no se completó</p>
+          <p className="mt-1 text-surface-300">
+            Mercado Pago no lo aprobó o lo cancelaste. No se cobró nada. Probá de nuevo, con otro medio de pago, o escribinos
+            y lo coordinamos.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <MercadoPagoButton size="sm" label="Reintentar el pago" />
+            <WhatsAppButton forPayment size="sm" label="Coordinar por WhatsApp" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const ok = state.status === "ok";
+  return (
+    <div
+      role="status"
+      className={`flex gap-3 rounded-xl border px-4 py-3 ${ok ? "border-emerald-500/30 bg-emerald-500/10" : "border-sky-500/30 bg-sky-500/10"}`}
+    >
+      {ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-300" /> : <CalendarClock className="mt-0.5 h-4 w-4 flex-shrink-0 text-sky-300" />}
+      <div className="text-sm">
+        <p className="font-semibold text-white">{ok ? "Recibimos tu pago" : "Tu pago quedó pendiente en Mercado Pago"}</p>
+        <p className="mt-1 text-surface-300">
+          {ok
+            ? "Lo confirmamos a mano y se activa en el día. Lo vas a ver acá, en el historial de pagos."
+            : "Mercado Pago todavía no lo acreditó (pasa con efectivo o algunas tarjetas). Cuando se acredite lo confirmamos y lo vas a ver acá."}
+        </p>
+        <p className="mt-1 text-xs text-surface-400">
+          {state.noticed === "sending" && "Avisándole al equipo de NODO…"}
+          {state.noticed === "sent" && "Ya le avisamos al equipo de NODO: no hace falta que toques «Ya pagué»."}
+          {state.noticed === "failed" && "No pudimos avisarle al equipo. Tocá «Ya pagué» abajo con el número de operación."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function StatusNotice({ sub }: { sub: MySubscription }) {
   if (sub.status === "SUSPENDED" || (sub.status === "CANCELLED" && sub.access === "RESTRICTED")) {
     return (
@@ -117,7 +226,11 @@ function StatusNotice({ sub }: { sub: MySubscription }) {
       <div className="flex gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
         <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-300" />
         <div className="text-sm">
-          <p className="font-semibold text-white">Tu suscripción venció. Coordiná el pago para mantener NODO activo.</p>
+          <p className="font-semibold text-white">
+            {trialExpiredUnpaid(sub)
+              ? "Terminó tu prueba gratis de NODO Pro. Pagá el plan para seguir usándolo."
+              : "Tu suscripción venció. Coordiná el pago para mantener NODO activo."}
+          </p>
           <p className="mt-1 text-surface-300">
             {sub.suspendsAt ? `Seguís operando normalmente hasta el ${fmtDate(sub.suspendsAt)}.` : "Seguís operando normalmente por unos días."}
           </p>

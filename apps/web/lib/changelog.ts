@@ -26,6 +26,25 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.35.0",
+    date: "2026-11-30",
+    title: "Registrarse y pagar el plan, más claro",
+    changes: [
+      {
+        kind: "improved",
+        text: "Si al registrarte escribiste mal el mail, lo corregís desde la pantalla del código con tu usuario y contraseña, sin perder el nombre de usuario. Los errores del formulario dicen exactamente qué hay que cambiar, y el botón para reenviar el código muestra cuánto falta.",
+      },
+      {
+        kind: "improved",
+        text: "Durante la prueba gratis de NODO Pro ves cuántos días te quedan. Al volver de Mercado Pago te mostramos si el pago se aprobó, quedó pendiente o falló, y avisamos al equipo de NODO sin que tengas que tocar «Ya pagué».",
+      },
+      {
+        kind: "fixed",
+        text: "Si el link de pago es el genérico de Mercado Pago, se muestra el importe exacto a pagar. Si entrás sin haber confirmado el mail, te llega un código nuevo al momento.",
+      },
+    ],
+  },
+  {
     version: "2.34.0",
     date: "2026-11-30",
     title: "New Bytes: garantías, números de serie y tu vendedor",

@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   Optional,
 } from "@nestjs/common";
 import { InboxService } from "../inbox/inbox.service";
@@ -35,8 +36,17 @@ import {
 } from "./onboarding-demo-history";
 import { getPlanCapabilities, isTenantPlan } from "@nodo/shared";
 
+/**
+ * El nombre del comercio es único en todo NODO. El texto no dice de quién es:
+ * sugiere cómo diferenciarlo.
+ */
+export const STORE_NAME_TAKEN =
+  "Ese nombre ya está en uso en NODO. Sumale la ciudad o la sucursal (ej. «Compumundo Rosario»).";
+
 @Injectable()
 export class OnboardingService {
+  private readonly logger = new Logger(OnboardingService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
@@ -180,7 +190,7 @@ export class OnboardingService {
       where: { name: { equals: name, mode: "insensitive" } },
       select: { id: true },
     });
-    if (taken) throw new ConflictException("Ya existe una organización con ese nombre");
+    if (taken) throw new ConflictException(STORE_NAME_TAKEN);
 
     // Self-serve arranca con prueba de Pro (el único plan self-serve). El preview
     // del superadmin no cobra ni corta nada: Pro en cortesía, para poder recorrer todo.
@@ -219,7 +229,9 @@ export class OnboardingService {
       return created;
     });
 
-    await this.seedDemoSandbox(tenant.id, userId);
+    // El comercio ya está creado: si el catálogo demo falla, la cuenta sigue siendo
+    // usable (y se puede regenerar desde el recorrido). No se corta el alta acá.
+    await this.seedDemoSafely(tenant.id, userId);
 
     if (!preview) {
       void this.inbox?.record({
@@ -265,7 +277,7 @@ export class OnboardingService {
       where: { name: { equals: name, mode: "insensitive" } },
       select: { id: true },
     });
-    if (taken) throw new ConflictException("Ya existe una organización con ese nombre");
+    if (taken) throw new ConflictException(STORE_NAME_TAKEN);
     const clash = await this.prisma.user.findFirst({ where: { OR: [{ username }, { email }] } });
     if (clash) {
       throw new ConflictException(clash.username === username ? "El nombre de usuario ya está en uso" : "El email ya está registrado");
@@ -301,7 +313,7 @@ export class OnboardingService {
       return { tenant, owner };
     });
 
-    await this.seedDemoSandbox(tenant.id, owner.id);
+    await this.seedDemoSafely(tenant.id, owner.id);
 
     return {
       tenant: { id: tenant.id, name: tenant.name, type: tenant.type as TenantType, plan: tenant.plan as TenantPlan },
@@ -480,6 +492,22 @@ export class OnboardingService {
     }
     await this.seedDemoSandbox(tenant.tenantId, userId);
     return this.status(userId);
+  }
+
+  /**
+   * Catálogo demo después de un alta ya confirmada: un error acá se registra y no
+   * se propaga, para que el comercio quede usable y un reintento no choque con
+   * "Ya pertenecés a una organización".
+   */
+  private async seedDemoSafely(retailerTenantId: string, actorUserId: string) {
+    try {
+      await this.seedDemoSandbox(retailerTenantId, actorUserId);
+    } catch (err) {
+      this.logger.error(
+        `No se pudo cargar el catálogo demo del comercio ${retailerTenantId}: ${err instanceof Error ? err.message : String(err)}`,
+        err instanceof Error ? err.stack : undefined
+      );
+    }
   }
 
   async seedDemoSandbox(retailerTenantId: string, actorUserId: string) {

@@ -6,13 +6,24 @@ const mocked = axios as jest.Mocked<typeof axios>;
 
 describe("cobro del plan por Mercado Pago", () => {
   const tenant = { tenantId: "t1", tenantType: "RETAILER" } as never;
-  const subs = { chargeFor: jest.fn(async () => ({ plan: "PRO", planLabel: "NODO Pro", amountUsd: 30 })) };
+  const subs = {
+    assertCanPay: jest.fn(),
+    chargeFor: jest.fn(async () => ({ plan: "PRO", planLabel: "NODO Pro", amountUsd: 30 })),
+  };
   const fx = { forKey: jest.fn(async () => ({ source: "oficial", rate: 1585.5, at: null, stale: false })) };
   const service = new MercadoPagoCheckoutService(subs as never, fx as never);
   const prev = process.env.MERCADOPAGO_ACCESS_TOKEN;
   afterEach(() => {
     process.env.MERCADOPAGO_ACCESS_TOKEN = prev;
     jest.clearAllMocks();
+  });
+
+  it("sin permiso para manejar el plan: no arma el cobro", async () => {
+    subs.assertCanPay.mockImplementationOnce(() => {
+      throw new Error("Solo el dueño");
+    });
+    await expect(service.checkout(tenant)).rejects.toThrow("Solo el dueño");
+    expect(subs.chargeFor).not.toHaveBeenCalled();
   });
 
   it("sin credenciales: el link fijo de siempre", async () => {

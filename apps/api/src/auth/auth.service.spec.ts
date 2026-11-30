@@ -9,6 +9,7 @@ function makeService(opts?: {
   user?: Record<string, unknown> | null;
   users?: Record<string, unknown>[];
   challenge?: Record<string, unknown> | null;
+  memberships?: number;
   signAsync?: jest.Mock;
   forUser?: jest.Mock;
   mail?: { sendVerificationCode?: jest.Mock; sendPasswordResetCode?: jest.Mock };
@@ -28,6 +29,13 @@ function makeService(opts?: {
         return Promise.resolve(hit ?? null);
       }),
       findFirst: jest.fn().mockResolvedValue(opts?.user ?? null),
+      findMany: jest.fn().mockImplementation(({ where }: { where: { OR: [{ username: string }, { email: { equals: string } }] } }) => {
+        const pool = users ?? (opts?.user ? [opts.user] : []);
+        const [{ username }, { email }] = where.OR;
+        return Promise.resolve(
+          pool.filter((u) => u.username === username || String(u.email).toLowerCase() === email.equals.toLowerCase())
+        );
+      }),
       create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: "u-new", role: "ROLE_USER", brandId: null, active: true, endDate: null, ...data })),
       update: jest.fn().mockImplementation(({ where, data }) => Promise.resolve({ ...(opts?.user ?? {}), id: where.id, ...data })),
     },
@@ -35,8 +43,10 @@ function makeService(opts?: {
       findUnique: jest.fn().mockResolvedValue(opts?.challenge ?? null),
       upsert: jest.fn().mockResolvedValue({ id: "c1" }),
       update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       delete: jest.fn().mockResolvedValue({}),
     },
+    tenantMembership: { count: jest.fn().mockResolvedValue(opts?.memberships ?? 0) },
     $transaction: jest.fn().mockImplementation(async (ops: unknown) => {
       if (Array.isArray(ops)) return Promise.all(ops);
       return ops;
@@ -142,6 +152,62 @@ describe("AuthService.register", () => {
     const out = await service.register({ username: "ana", email: "ana@nodo.test", password: "password123" });
     expect(out.needsVerification).toBe(true);
     expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it("alta sin confirmar con la misma contraseña: corrige el mail y manda el código al nuevo", async () => {
+    const argon2 = await import("argon2");
+    const passwordHash = await argon2.hash("password123");
+    const { service, prisma, mail } = makeService({
+      user: { ...dbUser, email: "ana@nodo.tset", passwordHash, emailVerifiedAt: null, mustSetupAccount: false },
+    });
+    const out = await service.register({ username: "ana", email: "ana@nodo.test", password: "password123" });
+    expect(out).toMatchObject({ email: "ana@nodo.test", needsVerification: true });
+    expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({ data: { email: "ana@nodo.test" } }));
+    expect(prisma.emailChallenge.updateMany).toHaveBeenCalled();
+    expect(mail.sendVerificationCode).toHaveBeenCalledWith("ana@nodo.test", "ana", expect.stringMatching(/^\d{6}$/));
+  });
+
+  it("alta sin confirmar con otra contraseña: el usuario sigue tomado", async () => {
+    const argon2 = await import("argon2");
+    const passwordHash = await argon2.hash("password123");
+    const { service, prisma } = makeService({
+      user: { ...dbUser, email: "ana@nodo.tset", passwordHash, emailVerifiedAt: null, mustSetupAccount: false },
+    });
+    await expect(service.register({ username: "ana", email: "ana@nodo.test", password: "otraclave1" })).rejects.toThrow(
+      "El nombre de usuario ya está en uso"
+    );
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it("alta sin confirmar con equipo: no se corrige", async () => {
+    const argon2 = await import("argon2");
+    const passwordHash = await argon2.hash("password123");
+    const { service } = makeService({
+      user: { ...dbUser, email: "ana@nodo.tset", passwordHash, emailVerifiedAt: null, mustSetupAccount: false },
+      memberships: 1,
+    });
+    await expect(service.register({ username: "ana", email: "ana@nodo.test", password: "password123" })).rejects.toBeInstanceOf(
+      ConflictException
+    );
+  });
+
+  it("doble click: RESEND_COOLDOWN con el mail para ir a la pantalla del código", async () => {
+    const argon2 = await import("argon2");
+    const passwordHash = await argon2.hash("password123");
+    const { service } = makeService({
+      user: { ...dbUser, passwordHash, emailVerifiedAt: null, mustSetupAccount: false },
+      challenge: { id: "c1", lastSentAt: new Date() },
+    });
+    try {
+      await service.register({ username: "ana", email: "ana@nodo.test", password: "password123" });
+      throw new Error("expected cooldown");
+    } catch (err) {
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        code: "RESEND_COOLDOWN",
+        details: { email: "ana@nodo.test" },
+      });
+    }
   });
 
   it("rechaza un email ya verificado", async () => {

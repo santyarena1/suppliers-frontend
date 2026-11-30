@@ -141,6 +141,8 @@ export interface SubscriptionView {
   price: number;
   listPrice: number;
   priceOverridden: boolean;
+  /** Cuota del mes: plan más módulos (lo que se cobra). */
+  monthlyTotal?: number;
   currency: string;
   status: SubscriptionStatus;
   statusLabel: string;
@@ -346,39 +348,5 @@ export const PLAN_FEATURE_GROUPS: PlanFeatureGroup[] = [
   {
     title: "Gestión de equipo",
     rows: [{ label: "Usuarios, roles y permisos", values: all("Completa") }],
-  },
-];
-
-export interface PlanCard {
-  plan: TenantPlan;
-  highlight?: string;
-  bullets: string[];
-  cta: string;
-  footnote?: string;
-}
-
-export const PLAN_CARDS: PlanCard[] = [
-  {
-    plan: "PRO",
-    highlight: "MÁS ELEGIDO",
-    bullets: [
-      "Buscá en todos tus distribuidores",
-      "Pedidos directos al distribuidor",
-      "Cuenta corriente y facturas integradas",
-      "Chat comercial y analytics avanzados",
-      "API de catálogo incluida",
-    ],
-    cta: "Elegir Pro",
-  },
-  {
-    plan: "CUSTOM",
-    bullets: [
-      "Desarrollo a medida para la operación de tu empresa.",
-      "Creación de agentes, automatización de compras y análisis del mercado diario.",
-      "Integraciones con tu ERP o CRM y flujos diseñados para tu operación.",
-      "Todo lo de NODO Pro",
-    ],
-    cta: "Consultar por WhatsApp",
-    footnote: "Desde USD 80 por mes. Consultanos por el desarrollo a medida.",
   },
 ];

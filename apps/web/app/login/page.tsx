@@ -7,7 +7,7 @@ import { authApi, apiFailure } from "@/lib/api";
 import TurnstileWidget from "@/components/TurnstileWidget";
 import { enterAuthenticated } from "@/lib/enter-session";
 import { getLastLogin, rememberLastLogin } from "@/lib/auth";
-import { ArrowLeft, ArrowRight, AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import NodoLogo from "@/components/NodoLogo";
 import NodoWordmark from "@/components/NodoWordmark";
 import DataField from "@/components/landing/DataField";
@@ -28,7 +28,6 @@ function forgotHref(identifier: string): string {
 
 export default function LoginPage() {
   const router = useRouter();
-  const [registered, setRegistered] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -40,7 +39,6 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    setRegistered(new URLSearchParams(window.location.search).get("registrado") === "1");
     if (flagFromUrl("expired")) {
       setError("Tu sesión venció, volvé a iniciar sesión.");
     }
@@ -66,7 +64,8 @@ export default function LoginPage() {
       const fail = apiFailure(err);
       if (fail.code === "EMAIL_NOT_VERIFIED") {
         const email = typeof fail.details?.email === "string" ? fail.details.email : "";
-        router.push(`/verify-email?email=${encodeURIComponent(email)}`);
+        // Viene del login: la pantalla del código pide uno nuevo y dice qué pasó.
+        router.push(`/verify-email?email=${encodeURIComponent(email)}&desde=login`);
         return;
       }
       if (fail.code === "GOOGLE_ACCOUNT") {
@@ -140,13 +139,6 @@ export default function LoginPage() {
           <section className="lnd-panel lnd-panel--sheer lgn__card">
             <p className="lnd-label">Ingresar</p>
             <h2 className="lgn__title">Entrá a tu cuenta</h2>
-
-            {registered && !error && (
-              <p className="lgn__msg is-ok">
-                <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                Tu cuenta quedó creada. Entrá con tu usuario o tu email.
-              </p>
-            )}
 
             {error && (
               <p className="lgn__msg is-bad" role="alert">

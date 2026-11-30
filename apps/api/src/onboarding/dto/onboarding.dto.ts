@@ -66,27 +66,28 @@ export class AdminCreateRetailerDto {
 }
 
 export class BootstrapRetailerOrgDto {
-  @IsString()
-  @MinLength(2)
-  @MaxLength(120)
+  @IsString({ message: "Escribí el nombre del comercio" })
+  @MinLength(2, { message: "El nombre del comercio tiene que tener al menos 2 caracteres" })
+  @MaxLength(120, { message: "El nombre del comercio puede tener hasta 120 caracteres" })
   name!: string;
 
   @IsOptional()
   @ValidateIf((_, value) => value !== null && value !== "")
-  @IsEmail()
+  @IsEmail({}, { message: "El mail de contacto no es válido" })
   contactEmail?: string | null;
 
   @IsOptional()
   @ValidateIf((_, value) => value !== null && value !== "")
-  @IsString()
-  @MaxLength(40)
+  @IsString({ message: "El teléfono no es válido" })
+  @MaxLength(40, { message: "El teléfono puede tener hasta 40 caracteres" })
   contactPhone?: string | null;
 
   /**
    * El plan que eligió en la landing. Hoy la prueba es siempre de Pro; "BASE" se
-   * sigue aceptando (y se ignora) para no romper navegadores con la elección vieja guardada.
+   * sigue aceptando y se trata como PRO, para no romper navegadores con la elección
+   * vieja guardada (rechazarlo dejaría a esa persona sin poder crear el comercio).
    */
   @IsOptional()
-  @IsIn(["BASE", "PRO"])
+  @IsIn(["BASE", "PRO"], { message: "Plan de prueba inválido" })
   trialPlan?: "BASE" | "PRO";
 }

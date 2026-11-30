@@ -14,6 +14,8 @@ import "../(marketing)/landing.css";
 import "../login/login.css";
 
 const MIN_PASSWORD = 8;
+/** Espera entre códigos: la misma que el API (si no, el reenvío no sale y no se avisa). */
+const RESEND_WAIT_S = 60;
 
 /**
  * Olvidé mi contraseña. Paso 1: el mail (siempre responde lo mismo, exista o no
@@ -31,6 +33,13 @@ export default function ForgotPasswordPage() {
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
+  const [wait, setWait] = useState(0);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
 
   useEffect(() => {
     const fromUrl = new URLSearchParams(window.location.search).get("email")?.trim();
@@ -53,6 +62,7 @@ export default function ForgotPasswordPage() {
       await authApi.forgotPassword(email.trim());
       setStep("reset");
       setInfo("");
+      setWait(RESEND_WAIT_S);
     } catch (err: unknown) {
       setError(failureText(err, "No se pudo mandar el código."));
     } finally {
@@ -67,6 +77,7 @@ export default function ForgotPasswordPage() {
     try {
       await authApi.forgotPassword(email.trim());
       setInfo("Si el mail tiene una cuenta, te mandamos un código nuevo. Puede tardar un minuto.");
+      setWait(RESEND_WAIT_S);
     } catch (err: unknown) {
       setError(failureText(err, "No se pudo reenviar el código."));
     } finally {
@@ -272,8 +283,8 @@ export default function ForgotPasswordPage() {
 
                 <p className="lgn__foot">
                   ¿No llegó?{" "}
-                  <button type="button" className="lgn__textbtn" onClick={() => void resend()} disabled={resending}>
-                    {resending ? "Reenviando…" : "Mandar otro código"}
+                  <button type="button" className="lgn__textbtn" onClick={() => void resend()} disabled={resending || wait > 0}>
+                    {resending ? "Reenviando…" : wait > 0 ? `Mandar otro código (${wait} s)` : "Mandar otro código"}
                   </button>
                 </p>
               </>

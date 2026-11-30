@@ -28,7 +28,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
       } else if (typeof response === "object" && response !== null) {
         const body = response as { message?: string | string[]; error?: string; code?: unknown; details?: unknown };
         if (Array.isArray(body.message)) {
-          message = "Error de validación";
+          // El primer motivo concreto, si está escrito para el comercio. Los textos por
+          // defecto de class-validator (en inglés) siguen saliendo como genérico.
+          message = firstReadableValidationMessage(body.message) ?? "Error de validación";
           errors = body.message.map((m) => ({ field: "unknown", message: m }));
         } else {
           message = body.message ?? body.error ?? message;
@@ -90,6 +92,20 @@ export class HttpExceptionFilter implements ExceptionFilter {
       tenantId: user?.tenantId ?? null,
     });
   }
+}
+
+/**
+ * class-validator en inglés trae "<campo> must be …", "<campo> should not …" o
+ * "property x should not exist": eso no se le muestra a nadie. Los mensajes
+ * propios de los DTO están en castellano.
+ */
+const DEFAULT_VALIDATOR_MESSAGE = /\b(must|should|each value)\b|^property \S+ should not exist$/i;
+
+export function firstReadableValidationMessage(messages: unknown[]): string | null {
+  for (const m of messages) {
+    if (typeof m === "string" && m.trim() && !DEFAULT_VALIDATOR_MESSAGE.test(m)) return m;
+  }
+  return null;
 }
 
 type FastifyClientError = Error & { code: string; statusCode: number };

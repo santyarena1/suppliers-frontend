@@ -10,7 +10,10 @@ const MP_PREFERENCES_URL = "https://api.mercadopago.com/checkout/preferences";
 
 export interface MercadoPagoCheckout {
   url: string;
-  /** `false` = link fijo (sin credenciales): el importe es el que tenga cargado ese link. */
+  /**
+   * `false` = link fijo (sin credenciales): no trae el importe. La web muestra
+   * `amountUsd` al lado del botón para que se pague exactamente eso.
+   */
   dynamic: boolean;
   amountUsd: number | null;
   amountArs: number | null;
@@ -35,6 +38,8 @@ export class MercadoPagoCheckoutService {
   ) {}
 
   async checkout(tenant: TenantContext): Promise<MercadoPagoCheckout> {
+    // Solo quien puede manejar el plan arma el cobro (dueño, administrador o team.manage).
+    this.subscriptions.assertCanPay(tenant);
     const charge = await this.subscriptions.chargeFor(tenant);
     const token = (process.env.MERCADOPAGO_ACCESS_TOKEN || "").trim();
     if (!token) return { url: NODO_MERCADOPAGO_FALLBACK_URL, dynamic: false, amountUsd: charge.amountUsd, amountArs: null, rate: null };
@@ -52,7 +57,7 @@ export class MercadoPagoCheckoutService {
             {
               id: `nodo-${charge.plan.toLowerCase()}`,
               title: `${charge.planLabel} · 1 mes`,
-              description: `US$ ${charge.amountUsd} al dólar oficial de hoy ($ ${fx.rate.toLocaleString("es-AR")})`,
+              description: `USD ${charge.amountUsd} al dólar oficial de hoy ($ ${fx.rate.toLocaleString("es-AR")})`,
               quantity: 1,
               currency_id: "ARS",
               unit_price: amountArs,

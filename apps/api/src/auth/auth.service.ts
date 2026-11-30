@@ -56,25 +56,26 @@ export class AuthService {
     const username = dto.username.trim();
     const email = dto.email.trim().toLowerCase();
 
-    const existing = await this.prisma.user.findFirst({
+    const matches = await this.prisma.user.findMany({
       where: {
         OR: [{ username }, { email: { equals: email, mode: "insensitive" } }],
       },
+      take: 2,
     });
-    if (existing) {
-      if (
-        existing.username === username &&
-        existing.email.toLowerCase() === email &&
-        !existing.emailVerifiedAt &&
-        existing.passwordHash &&
-        (await argon2.verify(existing.passwordHash, dto.password))
-      ) {
-        await this.issueVerificationCode(existing.id, existing.email, existing.username);
-        return { id: existing.id, username: existing.username, email: existing.email, needsVerification: true };
-      }
-      throw new ConflictException(
-        existing.username === username ? "El nombre de usuario ya está en uso" : "El email ya está registrado"
-      );
+    if (matches.length) {
+      const byUsername = matches.find((u) => u.username === username) ?? null;
+      const byEmail = matches.find((u) => u.email.toLowerCase() === email) ?? null;
+      const taken = () =>
+        new ConflictException(byUsername ? "El nombre de usuario ya está en uso" : "El email ya está registrado");
+      // Usuario de una cuenta y mail de otra: no hay nada que corregir.
+      if (byUsername && byEmail && byUsername.id !== byEmail.id) throw taken();
+
+      // Un alta que nunca se confirmó, con la misma contraseña, es de la misma
+      // persona: se corrige el mail (o el usuario) y se manda el código de nuevo.
+      // Así un mail mal escrito no deja el usuario tomado.
+      const pending = (byUsername ?? byEmail)!;
+      if (!(await this.isOwnPendingSignup(pending, dto.password))) throw taken();
+      return this.retryPendingSignup(pending, username, email);
     }
 
     const passwordHash = await argon2.hash(dto.password);
@@ -91,6 +92,60 @@ export class AuthService {
       notify: false,
     });
     await this.issueVerificationCode(user.id, user.email, user.username);
+    return { id: user.id, username: user.username, email: user.email, needsVerification: true };
+  }
+
+  /** Alta sin confirmar, creada con usuario y contraseña, sin equipo, y la contraseña coincide. */
+  private async isOwnPendingSignup(
+    user: { id: string; emailVerifiedAt: Date | null; passwordHash: string | null; mustSetupAccount: boolean; googleId: string | null },
+    password: string
+  ): Promise<boolean> {
+    if (user.emailVerifiedAt || !user.passwordHash || user.mustSetupAccount || user.googleId) return false;
+    if (!(await argon2.verify(user.passwordHash, password))) return false;
+    const memberships = await this.prisma.tenantMembership.count({ where: { userId: user.id } });
+    return memberships === 0;
+  }
+
+  /**
+   * Reintento de un alta sin confirmar: actualiza mail/usuario si cambiaron y
+   * manda un código. Si cambió el mail, el código anterior deja de valer (se
+   * mandó a otra casilla) pero la espera entre envíos se respeta igual.
+   */
+  private async retryPendingSignup(
+    pending: { id: string; username: string; email: string },
+    username: string,
+    email: string
+  ) {
+    const emailChanged = pending.email.toLowerCase() !== email;
+    const usernameChanged = pending.username !== username;
+    let user = pending;
+    if (emailChanged || usernameChanged) {
+      const [updated] = await this.prisma.$transaction([
+        this.prisma.user.update({
+          where: { id: pending.id },
+          data: { ...(emailChanged ? { email } : {}), ...(usernameChanged ? { username } : {}) },
+        }),
+        this.prisma.emailChallenge.updateMany({
+          where: { userId: pending.id, purpose: VERIFY_EMAIL },
+          data: { expiresAt: new Date() },
+        }),
+      ]);
+      user = updated;
+      this.logger.log(`Alta sin confirmar corregida: usuario ${pending.id}${emailChanged ? " (mail nuevo)" : ""}`);
+    }
+    try {
+      await this.issueVerificationCode(user.id, user.email, user.username);
+    } catch (err) {
+      // Doble click en "Crear cuenta": la web lleva igual a la pantalla del código.
+      if (isResendCooldown(err)) {
+        throw new BadRequestException({
+          message: "Ya te mandamos un código hace menos de un minuto. Revisá el mail o esperá para pedir otro.",
+          code: "RESEND_COOLDOWN",
+          details: { email: user.email },
+        });
+      }
+      throw err;
+    }
     return { id: user.id, username: user.username, email: user.email, needsVerification: true };
   }
 
@@ -507,4 +562,10 @@ export class AuthService {
     }
     return candidate;
   }
+}
+
+function isResendCooldown(err: unknown): boolean {
+  if (!(err instanceof BadRequestException)) return false;
+  const body = err.getResponse();
+  return typeof body === "object" && body !== null && (body as { code?: unknown }).code === "RESEND_COOLDOWN";
 }

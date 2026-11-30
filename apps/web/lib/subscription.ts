@@ -92,3 +92,18 @@ export function useSubscription(): { subscription: MySubscription | null; loadin
 
   return { subscription, loading, reload: () => setTick((t) => t + 1) };
 }
+
+const DAY_MS = 86_400_000;
+
+/** Días de prueba que le quedan (redondeado para arriba). `null` si no está en prueba. */
+export function trialDaysLeft(sub: MySubscription | null, now = Date.now()): number | null {
+  if (!sub || sub.status !== "TRIAL" || !sub.trialEndsAt) return null;
+  return Math.max(0, Math.ceil((new Date(sub.trialEndsAt).getTime() - now) / DAY_MS));
+}
+
+/** Venció la prueba gratis y todavía no hubo ningún pago del plan: el aviso habla de la prueba, no de "tu suscripción". */
+export function trialExpiredUnpaid(sub: MySubscription | null, now = Date.now()): boolean {
+  if (!sub || !sub.trialEndsAt || sub.status === "TRIAL" || sub.status === "ACTIVE" || sub.status === "COURTESY") return false;
+  if (new Date(sub.trialEndsAt).getTime() > now) return false;
+  return !sub.payments.some((p) => p.kind === "SUBSCRIPTION");
+}

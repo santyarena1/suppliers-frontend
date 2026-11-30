@@ -63,7 +63,7 @@ const CARDS: CardCopy[] = [
 ];
 
 function price(n: number) {
-  return `US$ ${n.toLocaleString("es-AR")}`;
+  return `USD ${n.toLocaleString("es-AR")}`;
 }
 
 const CUSTOM_STEPS = ["Nos contás cómo trabajás", "Relevamos tu operación y te armamos la propuesta", "Lo desarrollamos para tu empresa"];
@@ -140,7 +140,7 @@ export function Pricing() {
                   ) : (
                     <>
                       <p className="relative mt-7 flex items-baseline gap-1.5">
-                        <span className="self-start pt-1.5 text-lg font-semibold text-[var(--fg-2)]">US$</span>
+                        <span className="self-start pt-1.5 text-lg font-semibold text-[var(--fg-2)]">USD</span>
                         <span className="text-5xl font-bold tracking-tight tabular-nums text-white">
                           {def.monthlyPrice.toLocaleString("es-AR")}
                         </span>

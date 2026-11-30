@@ -66,6 +66,8 @@
     align-items: start;
     gap: 2.25rem;
   }
+  /* En el celular, primero el formulario: es a lo que vino. */
+  .lgn__card { order: -1; }
 }
 
 /* --- Lo que hay del otro lado --- */

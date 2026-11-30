@@ -33,7 +33,8 @@ export default function SuspendedGate({ children }: { children: React.ReactNode 
         <h1 className="text-xl font-semibold text-white">Tu cuenta de NODO está suspendida</h1>
         <p className="mt-3 text-sm text-surface-300">
           No se borró nada: tus proveedores, credenciales, listas, pedidos y equipo siguen tal cual. Mientras tanto
-          podés entrar, ver tus datos y tu suscripción. Pagá con Mercado Pago o escribinos para coordinar el pago: apenas lo registramos, todo vuelve a funcionar al instante.
+          podés entrar, ver tus datos y tu suscripción. Pagá con Mercado Pago o escribinos para coordinar el pago. El pago lo confirmamos a mano: cuando lo
+          registramos (normalmente en el día) todo vuelve a funcionar y lo ves en Plan y facturación.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <MercadoPagoButton />

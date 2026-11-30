@@ -9,6 +9,7 @@ import { AuthService } from "./auth.service";
 import { TurnstileGuard } from "./turnstile.guard";
 import { GoogleTokenVerifier } from "./google-token.verifier";
 import { JwtStrategy } from "./jwt.strategy";
+import { UnverifiedCleanupService } from "./unverified-cleanup.service";
 
 @Module({
   imports: [
@@ -24,7 +25,7 @@ import { JwtStrategy } from "./jwt.strategy";
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, AccountSetupService, JwtStrategy, GoogleTokenVerifier, TurnstileGuard],
+  providers: [AuthService, AccountSetupService, JwtStrategy, GoogleTokenVerifier, TurnstileGuard, UnverifiedCleanupService],
   exports: [JwtModule, AuthService],
 })
 export class AuthModule {}
