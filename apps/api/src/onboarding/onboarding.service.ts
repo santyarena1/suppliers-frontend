@@ -474,6 +474,12 @@ export class OnboardingService {
       where: { id: userId },
       data: { onboardingCompletedAt: new Date(), onboardingReplay: false, onboardingStep: null },
     });
+    // «Al terminar se van los datos de ejemplo»: también lo que quedó en el carrito
+    // de los distribuidores de prueba (si no, el comercio arranca con un producto
+    // de un distribuidor que ya no ve).
+    await this.prisma.cartItem.deleteMany({
+      where: { tenantId: tenant.tenantId, provider: { in: DEMO_DISTRIBUTORS.map((d) => d.providerKey) } },
+    });
     const { token } = await this.auth.issueTokenForUserId(userId);
     return { token, onboarding: await this.status(userId) };
   }

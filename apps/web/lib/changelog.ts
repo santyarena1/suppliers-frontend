@@ -26,6 +26,25 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.35.3",
+    date: "2026-11-30",
+    title: "Primeros pasos más prolijos",
+    changes: [
+      {
+        kind: "fixed",
+        text: "Al terminar el recorrido guiado, el carrito queda vacío: ya no quedan productos de los distribuidores de prueba.",
+      },
+      {
+        kind: "fixed",
+        text: "Los días de prueba que quedan son los mismos en el aviso de arriba y en Plan y facturación.",
+      },
+      {
+        kind: "improved",
+        text: "Pagar con Mercado Pago aclara que se abre la suscripción mensual con débito automático y que el importe en pesos lo ves ahí antes de confirmar.",
+      },
+    ],
+  },
+  {
     version: "2.35.2",
     date: "2026-11-30",
     title: "Recorrido guiado con productos de prueba",

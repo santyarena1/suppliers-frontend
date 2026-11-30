@@ -155,6 +155,25 @@ function writeSyncedAt(value: string | null): void {
   }
 }
 
+/**
+ * Saca de la copia local del carrito lo de ciertos distribuidores (los de prueba
+ * del recorrido, al terminarlo). El servidor los borra en la misma operación; sin
+ * esto la copia local los volvía a mostrar hasta la próxima sincronización.
+ */
+export function dropLocalCartProviders(isDropped: (provider: string) => boolean): void {
+  try {
+    const raw = localStorage.getItem(storageKey());
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { items?: { provider?: string }[]; schemes?: { provider?: string }[] };
+    if (!parsed || typeof parsed !== "object") return;
+    const items = Array.isArray(parsed.items) ? parsed.items.filter((i) => !isDropped(String(i?.provider ?? ""))) : parsed.items;
+    const schemes = Array.isArray(parsed.schemes) ? parsed.schemes.filter((s) => !isDropped(String(s?.provider ?? ""))) : parsed.schemes;
+    localStorage.setItem(storageKey(), JSON.stringify({ ...parsed, items, schemes }));
+  } catch {
+    /* carrito local ilegible o sin storage: queda lo del servidor */
+  }
+}
+
 export function cartItemKey(ref: CartRef): string {
   const channel = ref.channel ?? "online";
   const schemeId = ref.schemeId ?? "";

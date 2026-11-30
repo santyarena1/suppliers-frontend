@@ -29,6 +29,13 @@ export default function WhatsNewGate() {
   const [entries, setEntries] = useState<ChangelogEntry[]>([]);
 
   useEffect(() => {
+    // Quien hace el recorrido ve la app como está hoy: las novedades de esta versión
+    // no le dicen nada (a un comercio nuevo le saltaban al terminar). Se dan por vistas.
+    if (userId && !getImpersonator() && onboarding.active && readSeenVersion(userId) !== APP_VERSION) {
+      markVersionSeen(userId);
+      void announcementsApi.markSeen(serverKey).catch(() => undefined);
+      return;
+    }
     if (!userId || getImpersonator() || onboarding.active || pathname.startsWith("/actualizaciones")) return;
     const pending = unseenEntries(readSeenVersion(userId));
     if (pending.length === 0) return;

@@ -98,6 +98,8 @@ const DAY_MS = 86_400_000;
 /** Días de prueba que le quedan (redondeado para arriba). `null` si no está en prueba. */
 export function trialDaysLeft(sub: MySubscription | null, now = Date.now()): number | null {
   if (!sub || sub.status !== "TRIAL" || !sub.trialEndsAt) return null;
+  // Mismo número que «Vence en N días» de Plan y facturación (lo calcula el servidor).
+  if (sub.daysUntilDue != null) return Math.max(0, sub.daysUntilDue);
   return Math.max(0, Math.ceil((new Date(sub.trialEndsAt).getTime() - now) / DAY_MS));
 }
 

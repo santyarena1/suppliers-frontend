@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { invalidateMyProviders, onboardingApi, type OnboardingStatus, type OnboardingStep, type OnboardingStepId } from "./api";
 import { getUser, saveSession, sessionFromToken } from "./auth";
 import { invalidateMyModules } from "./permissions";
+import { dropLocalCartProviders } from "./cart";
 
 /**
  * Estado del recorrido guiado. El paso en el que va cada persona vive en el
@@ -159,6 +160,8 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         saveSession(token, sessionFromToken(token, getUser()?.username ?? ""));
       }
       writePaused(false);
+      // Los productos de los distribuidores de prueba se van con el recorrido (el servidor ya los borró).
+      dropLocalCartProviders((p) => p.startsWith("LIST_DEMO_"));
       // Carga completa: sin datos de ejemplo en proveedores, búsqueda ni carrito.
       // (Renovar el token de la misma persona ya no recarga la app por sí solo.)
       window.location.assign("/");

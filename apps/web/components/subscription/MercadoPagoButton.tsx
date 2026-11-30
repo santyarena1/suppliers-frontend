@@ -4,7 +4,6 @@ import { useState } from "react";
 import { AlertCircle, CreditCard, Info, Loader2 } from "lucide-react";
 import api from "@/lib/api";
 import { NODO_MERCADOPAGO_URL } from "@/lib/contact";
-import { formatUsd } from "@/lib/plans";
 import { useSubscription } from "@/lib/subscription";
 
 type Checkout = { url: string; dynamic: boolean; amountUsd: number | null; amountArs: number | null; rate: number | null };
@@ -87,11 +86,11 @@ export default function MercadoPagoButton({
         {busy ? <Loader2 className={`animate-spin ${size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4"}`} /> : <CreditCard className={size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4"} />} {label}
       </a>
       {generic && (
-        <span role="status" className="inline-flex max-w-[34ch] items-start gap-1 text-left text-[11px] leading-snug text-amber-200">
+        <span role="status" className="inline-flex max-w-[34ch] items-start gap-1 text-left text-[11px] leading-snug text-amber-700 dark:text-amber-200">
           <Info className="mt-px h-3 w-3 flex-shrink-0" />
-          {generic.amountUsd != null && generic.amountUsd > 0
-            ? `El link es genérico: pagá exactamente ${formatUsd(generic.amountUsd)} en pesos al dólar oficial del día.`
-            : "El link es genérico: pagá exactamente la cuota de tu plan (la ves en Plan y facturación)."}
+          {/* El link fijo es una suscripción de Mercado Pago (débito mensual) con su propio
+              importe en pesos: el comercio no elige cuánto paga, así que no se le pide un monto. */}
+          Se abre la suscripción mensual de NODO en Mercado Pago, con débito automático. El importe en pesos lo ves ahí antes de confirmar.
         </span>
       )}
       {error && (
