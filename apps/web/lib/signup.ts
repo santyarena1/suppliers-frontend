@@ -3,6 +3,20 @@
  * landing (antes cada uno validaba distinto). Espejo de `RegisterDto` en el API.
  */
 import { authApi, apiFailure } from "@/lib/api";
+import { clearSession, getToken } from "@/lib/auth";
+
+/**
+ * Una cuenta nueva no convive con la sesión de otra persona en el mismo
+ * navegador: con sesión abierta, /verify-email rebotaba a la app de la cuenta
+ * anterior y el código nunca se podía cargar. El plan de prueba elegido se conserva.
+ */
+function leavePreviousSession() {
+  if (typeof window === "undefined" || !getToken()) return;
+  let trialPlan: string | null = null;
+  try { trialPlan = localStorage.getItem("nodo.trialPlan"); } catch { /* sin almacenamiento */ }
+  clearSession();
+  try { if (trialPlan) localStorage.setItem("nodo.trialPlan", trialPlan); } catch { /* sin almacenamiento */ }
+}
 
 export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 32;
@@ -48,11 +62,13 @@ export async function registerAccount(fields: Pick<SignupFields, "username" | "e
   const email = fields.email.trim();
   try {
     const res = await authApi.register(username, email, fields.password);
+    leavePreviousSession();
     return verifyEmailHref(res.data?.email ?? email);
   } catch (err: unknown) {
     const failure = apiFailure(err);
     if (failure.code === "RESEND_COOLDOWN") {
       const sentTo = typeof failure.details?.email === "string" ? failure.details.email : email;
+      leavePreviousSession();
       return verifyEmailHref(sentTo, { sentRecently: true });
     }
     throw new Error(failure.message || "No se pudo crear la cuenta. Probá de nuevo.");

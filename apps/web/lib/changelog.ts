@@ -26,6 +26,17 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.35.1",
+    date: "2026-11-30",
+    title: "Registrarse con otra sesión abierta",
+    changes: [
+      {
+        kind: "fixed",
+        text: "Si te registrabas en un navegador donde ya había otra cuenta abierta, en vez de pedirte el código te llevaba a la cuenta anterior. Ahora el formulario avisa que esa sesión se va a cerrar y te deja confirmar el mail de la cuenta nueva.",
+      },
+    ],
+  },
+  {
     version: "2.35.0",
     date: "2026-11-30",
     title: "Registrarse y pagar el plan, más claro",

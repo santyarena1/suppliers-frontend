@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, Check, Loader2 } from "lucide-react";
@@ -8,6 +8,7 @@ import { authApi, apiFailure } from "@/lib/api";
 import TurnstileWidget from "@/components/TurnstileWidget";
 import TeamCodeField from "@/components/team/TeamCodeField";
 import { enterAuthenticated } from "@/lib/enter-session";
+import { getToken, getUser } from "@/lib/auth";
 import { Reveal } from "./Reveal";
 import { rememberTrialPlan, TRIAL_DAYS } from "@/lib/trial-plan";
 import GoogleSignInButton, { googleSignInEnabled } from "@/components/GoogleSignInButton";
@@ -39,6 +40,11 @@ export function Signup() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const showGoogle = googleSignInEnabled();
+  // Con una sesión abierta en este navegador, la cuenta nueva la reemplaza: se avisa antes.
+  const [openSession, setOpenSession] = useState<string | null>(null);
+  useEffect(() => {
+    if (getToken()) setOpenSession(getUser()?.username ?? "otra cuenta");
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -108,6 +114,12 @@ export function Signup() {
               <p className="rounded-[10px] bg-[var(--accent-soft)] px-3.5 py-2.5 text-sm text-[var(--fg-2)]">
                 Probás NODO Pro {TRIAL_DAYS} días gratis. Después pagás el plan para seguir.
               </p>
+              {openSession && (
+                <p className="rounded-[10px] border border-[var(--line)] px-3.5 py-2.5 text-sm text-[var(--fg-2)]">
+                  En este navegador está abierta la sesión de <strong className="text-[var(--fg)]">{openSession}</strong>. Al crear
+                  la cuenta nueva se cierra. ¿Querías entrar a esa cuenta? <Link href="/" className="underline">Ir a NODO</Link>
+                </p>
+              )}
               <div className="flex flex-col gap-2">
                 <label htmlFor="nl-user" className="text-sm font-medium text-[var(--fg)]">
                   Usuario
