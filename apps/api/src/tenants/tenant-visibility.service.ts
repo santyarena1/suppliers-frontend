@@ -571,7 +571,12 @@ export class TenantVisibilityService {
       where: { visible: false },
       select: { provider: true, allowedTenantIds: true },
     });
-    return new Map(rows.map((r) => [r.provider, new Set(r.allowedTenantIds)]));
+    // Los distribuidores de prueba del recorrido no se ocultan nunca: ya solo los ve
+    // quien está en el recorrido, y ocultos dejaban a cada comercio nuevo con la
+    // búsqueda vacía y el paso del carrito trabado.
+    return new Map(
+      rows.filter((r) => !isDemoDistributorKey(r.provider)).map((r) => [r.provider, new Set(r.allowedTenantIds)])
+    );
   }
 
   /**
