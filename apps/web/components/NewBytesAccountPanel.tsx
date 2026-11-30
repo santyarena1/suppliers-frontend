@@ -9,10 +9,13 @@ import {
   NewBytesComprobante,
   NewBytesNodoDraft,
   NewBytesOrder,
+  NewBytesPostsale,
+  NewBytesPostsaleLine,
+  NewBytesSeller,
 } from "@/lib/api";
 import { loadAccountCached, clearAccountCache } from "@/lib/account-portal-cache";
 import NodoSpinner from "@/components/NodoSpinner";
-import { Wallet, XCircle } from "lucide-react";
+import { Mail, MessageCircle, Phone, UserRound, Wallet, XCircle } from "lucide-react";
 import Link from "next/link";
 import AccountRowDetail, { VerMasButton, type AccountDetailDoc } from "@/components/account/AccountRowDetail";
 import { draftItems, draftLines, draftTotals } from "@/components/account/draftDetail";
@@ -38,14 +41,16 @@ import {
 type Detail =
   | { kind: "movement"; row: NewBytesComprobante }
   | { kind: "order"; row: NewBytesOrder; title: string }
-  | { kind: "draft"; row: NewBytesNodoDraft };
+  | { kind: "draft"; row: NewBytesNodoDraft }
+  | { kind: "postsale"; row: NewBytesPostsale };
 
-type SectionId = "cta" | "orders" | "purchase" | "nodo";
+type SectionId = "cta" | "orders" | "purchase" | "nodo" | "postsale";
 
 type CtaPayload = { balance: number | null; movements: NewBytesComprobante[] };
 type OrdersPayload = { orders: NewBytesOrder[] };
 type PurchasePayload = { orders: NewBytesOrder[] };
 type NodoPayload = { drafts: NewBytesNodoDraft[] };
+type PostsalePayload = { postsales: NewBytesPostsale[] };
 
 /** Las órdenes de compra de NODO se cruzan por número, con y sin sucursal (10486513 y 0002-10486513). */
 function isFromNodo(o: NewBytesOrder, numbers: Set<string>): boolean {
@@ -57,6 +62,7 @@ const SECTIONS = [
   { id: "orders", label: "Mis pedidos" },
   { id: "purchase", label: "Órdenes de compra" },
   { id: "nodo", label: "Desde NODO" },
+  { id: "postsale", label: "Garantías" },
 ] as const;
 
 const CACHE = {
@@ -64,6 +70,7 @@ const CACHE = {
   orders: "NEW_BYTES:orders",
   purchase: "NEW_BYTES:purchase",
   nodo: "NEW_BYTES:nodo",
+  postsale: "NEW_BYTES:postsale",
 } as const;
 
 export default function NewBytesAccountPanel() {
@@ -73,6 +80,9 @@ export default function NewBytesAccountPanel() {
   const [orders, setOrders] = useState<NewBytesOrder[] | null>(null);
   const [purchaseOrders, setPurchaseOrders] = useState<NewBytesOrder[] | null>(null);
   const [drafts, setDrafts] = useState<NewBytesNodoDraft[] | null>(null);
+  const [postsales, setPostsales] = useState<NewBytesPostsale[] | null>(null);
+  const [postsaleLines, setPostsaleLines] = useState<NewBytesPostsaleLine[] | null>(null);
+  const [seller, setSeller] = useState<NewBytesSeller | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fromCache, setFromCache] = useState(false);
@@ -111,6 +121,25 @@ export default function NewBytesAccountPanel() {
   useEffect(() => {
     void loadSection(section, false);
   }, [section]);
+
+  // El vendedor de la cuenta: si New Bytes no lo informa, no se muestra nada.
+  useEffect(() => {
+    let cancelled = false;
+    void newBytesAccountApi.seller()
+      .then((res) => { if (!cancelled) setSeller(res.data.seller); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    setPostsaleLines(null);
+    if (detail?.kind !== "postsale") return;
+    let cancelled = false;
+    void newBytesAccountApi.postsaleDetail(detail.row.rmaId, detail.row.admitted)
+      .then((res) => { if (!cancelled) setPostsaleLines(res.data.lines ?? []); })
+      .catch(() => { if (!cancelled) setPostsaleLines([]); });
+    return () => { cancelled = true; };
+  }, [detail]);
 
   async function loadSection(id: SectionId, refresh: boolean) {
     setLoading(true);
@@ -163,6 +192,17 @@ export default function NewBytesAccountPanel() {
           { refresh }
         );
         setDrafts(nodo.data.drafts);
+      } else if (id === "postsale") {
+        const { data, fromCache: hit } = await loadAccountCached<PostsalePayload>(
+          CACHE.postsale,
+          async () => {
+            const res = await newBytesAccountApi.postsales({ refresh });
+            return { postsales: res.data.postsales ?? [] };
+          },
+          { refresh }
+        );
+        setPostsales(data.postsales);
+        setFromCache(hit);
       } else {
         const { data, fromCache: hit } = await loadAccountCached<NodoPayload>(
           CACHE.nodo,
@@ -195,14 +235,18 @@ export default function NewBytesAccountPanel() {
         ? orders
         : section === "purchase"
           ? rowsByOrigin(purchaseOrders, origin, isNodoPurchase)
-          : drafts;
+          : section === "postsale"
+            ? postsales
+            : drafts;
 
   const getDate =
     section === "cta"
       ? (m: NewBytesComprobante) => m.invoiceDate
       : section === "nodo"
         ? (d: NewBytesNodoDraft) => d.createdAt
-        : (o: NewBytesOrder) => o.date;
+        : section === "postsale"
+          ? (p: NewBytesPostsale) => p.date
+          : (o: NewBytesOrder) => o.date;
 
   const paged = usePagedMonthRows(
     rowsForSection as never[],
@@ -214,7 +258,7 @@ export default function NewBytesAccountPanel() {
 
   const amountTotal = (() => {
     const rows = paged.filtered as unknown[];
-    if (!rows.length) return null;
+    if (!rows.length || section === "postsale") return null;
     if (section === "cta") {
       const s = sumAccountAmounts((rows as NewBytesComprobante[]).map((m) => m.totalUsd));
       return s != null ? formatAccountSum(s, "USD") : null;
@@ -237,6 +281,7 @@ export default function NewBytesAccountPanel() {
 
   return (
     <>
+      {seller && <NbSellerCard seller={seller} />}
       <AccountHistoryChrome
         sections={[...SECTIONS]}
         section={section}
@@ -320,6 +365,11 @@ export default function NewBytesAccountPanel() {
             drafts={paged.items as NewBytesNodoDraft[]}
             onOpen={(d) => setDetail({ kind: "draft", row: d })}
           />
+        ) : section === "postsale" ? (
+          <PostsalesTable
+            rows={paged.items as NewBytesPostsale[]}
+            onOpen={(p) => setDetail({ kind: "postsale", row: p })}
+          />
         ) : section === "orders" ? (
           <OrdersTable
             rows={paged.items as NewBytesOrder[]}
@@ -375,6 +425,39 @@ export default function NewBytesAccountPanel() {
           onClose={() => setDetail(null)}
         />
       )}
+      {detail?.kind === "postsale" && (
+        <AccountRowDetail
+          open
+          title={`Postventa N° ${detail.row.rmaId}`}
+          lines={[
+            { label: "Ingreso", value: detail.row.date ? fmtPortalDate(detail.row.date, { time: false }) : "" },
+            { label: "Estado", value: postsaleStatus(detail.row) },
+            { label: "Devolución", value: detail.row.outboundStatus || "" },
+            { label: "Atiende", value: detail.row.agent || "" },
+          ]}
+          items={(postsaleLines ?? []).map((l) => ({
+            code: l.sku || l.code,
+            name: l.description || "Producto",
+            qty: 1,
+            detail: [
+              l.serial ? `S/N: ${l.serial}` : "",
+              l.fail ? `Falla: ${l.fail}` : "",
+              l.test ? `Diagnóstico: ${l.test}` : "",
+              l.report ? `Informe: ${l.report}` : "",
+              l.action ? `Resolución: ${l.action}` : "",
+              l.deliveryDate ? `Entrega: ${l.deliveryDate}` : "",
+            ].filter(Boolean).join(" · ") || undefined,
+          }))}
+          note={
+            postsaleLines == null
+              ? "Cargando productos de la gestión…"
+              : postsaleLines.length === 0
+                ? "New Bytes no devolvió los productos de esta gestión. Iniciar o responder una garantía se hace en nb.com.ar."
+                : "Iniciar o responder una garantía se hace en nb.com.ar."
+          }
+          onClose={() => setDetail(null)}
+        />
+      )}
       {detail?.kind === "draft" && (
         <AccountRowDetail
           open
@@ -386,6 +469,77 @@ export default function NewBytesAccountPanel() {
         />
       )}
     </>
+  );
+}
+
+/** Contacto del vendedor asignado por New Bytes. */
+function NbSellerCard({ seller }: { seller: NewBytesSeller }) {
+  const first = seller.name.split(" ")[0];
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-surface-800 bg-surface-900/50 px-3 py-2.5 text-sm">
+      <span className="flex items-center gap-2 min-w-0">
+        <UserRound className="w-4 h-4 text-sky-400 flex-shrink-0" />
+        <span className="min-w-0">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-surface-500 block">Tu vendedor en New Bytes</span>
+          <span className="text-surface-100 font-medium">{seller.name}</span>
+          {seller.role ? <span className="text-surface-500 text-xs"> · {seller.role}</span> : null}
+        </span>
+      </span>
+      <span className="flex flex-wrap items-center gap-3 text-xs">
+        {seller.whatsapp ? (
+          <a href={`https://wa.me/${seller.whatsapp}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 hover:underline">
+            <MessageCircle className="w-3.5 h-3.5" /> WhatsApp a {first}
+          </a>
+        ) : null}
+        {seller.email ? (
+          <a href={`mailto:${seller.email}`} className="flex items-center gap-1 text-surface-400 hover:text-surface-200 break-all">
+            <Mail className="w-3.5 h-3.5 flex-shrink-0" /> {seller.email}
+          </a>
+        ) : null}
+        {seller.phone ? (
+          <a href={`tel:${seller.phone.replace(/[^\d+]/g, "")}`} className="flex items-center gap-1 text-surface-400 hover:text-surface-200">
+            <Phone className="w-3.5 h-3.5" /> {seller.phone}
+          </a>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+function postsaleStatus(p: NewBytesPostsale): string {
+  if (p.admitted === false) return p.preStatus ? `Pre-ingreso: ${p.preStatus}` : "Pre-ingreso (New Bytes todavía no lo recibió)";
+  return p.status || p.preStatus || "";
+}
+
+function PostsalesTable({ rows, onOpen }: { rows: NewBytesPostsale[]; onOpen: (p: NewBytesPostsale) => void }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-[10px] uppercase tracking-wider text-surface-500">
+            <th className="text-left font-semibold px-2 py-2">N°</th>
+            <th className="text-left font-semibold px-2 py-2">Ingreso</th>
+            <th className="text-left font-semibold px-2 py-2">Estado</th>
+            <th className="text-left font-semibold px-2 py-2">Devolución</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-surface-800">
+          {rows.map((p) => (
+            <tr key={p.rmaId}>
+              <td className="px-2 py-2 text-surface-400 font-mono text-xs">{p.rmaId}</td>
+              <td className="px-2 py-2 text-surface-400 whitespace-nowrap">{p.date ? fmtPortalDate(p.date, { time: false }) : "—"}</td>
+              <td className="px-2 py-2 text-surface-200">{postsaleStatus(p) || "—"}</td>
+              <td className="px-2 py-2 text-surface-400">{p.outboundStatus || "—"}</td>
+              <td className="px-2 py-2 text-right"><VerMasButton onClick={() => onOpen(p)} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length === 0 && (
+        <p className="text-center text-xs text-surface-500 py-6">Sin gestiones de garantía en este período.</p>
+      )}
+    </div>
   );
 }
 

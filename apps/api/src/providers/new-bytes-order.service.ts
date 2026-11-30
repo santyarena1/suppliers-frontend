@@ -32,6 +32,7 @@ import { mapProviderDraft, orderOwner, type OrderAuthor } from "./provider-draft
 import { snapshotJson } from "./json-value";
 import { cartSnapshotOf, type PortalReconcileFor } from "./portal-cart-sync";
 import { portalAccountKey, withPortalCartLock } from "./portal-cart-lock";
+import { parseNbDropshippingFee } from "./new-bytes-extras.mapper";
 
 /** Cuántos productos recuerda la foto de New Bytes (lo último que cargó NODO). */
 const NB_SNAPSHOT_MAX_CODES = 300;
@@ -631,11 +632,16 @@ export class NewBytesOrderService {
     const prepared = await this.prepareCart(credentials, input.items, reconcileFor?.tenantId);
     const address = prepared.addresses.find((a) => a.id === input.addressId);
     if (!address) throw new BadRequestException("Esa dirección no está en tu cuenta de NewBytes");
-    const quoted = await this.quoteShipping(prepared.api, address);
+    const [quoted, feeBody] = await Promise.all([
+      this.quoteShipping(prepared.api, address),
+      // Lo que New Bytes sumaría si el envío va como dropshipping (se muestra al tildar «Drop»).
+      prepared.api.get("carrito/dropshippingFee").catch(() => null),
+    ]);
     return {
       address: publicAddress(address),
       quotes: quoted.quotes,
       datosBultos: quoted.datosBultos ?? null,
+      dropshippingFee: parseNbDropshippingFee(feeBody),
     };
   }
 
@@ -675,9 +681,16 @@ export class NewBytesOrderService {
       }
     }
 
+    // Con dropshipping New Bytes suma un renglón de servicio al confirmar: se muestra antes.
+    const dropshippingFee =
+      input.delivery === "shipping" && input.dropShipping
+        ? parseNbDropshippingFee(await prepared.api.get("carrito/dropshippingFee").catch(() => null))
+        : null;
+
     return {
       ...this.publicCart(prepared),
       payments,
+      dropshippingFee,
       delivery: input.delivery,
       pickup: input.delivery === "pickup" ? NB_PICKUP_BRANCH : null,
       address: address ? publicAddress(address) : null,

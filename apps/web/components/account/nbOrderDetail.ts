@@ -48,6 +48,7 @@ export function nbOrderItems(row: NewBytesOrder): AccountDetailItem[] {
     total: it.total != null ? fmtUsd(it.total) : "",
     iva: it.ivaPercent != null ? `${it.ivaPercent.toLocaleString("es-AR")}%` : undefined,
     badge: it.internalTaxPercent ? `Internos ${it.internalTaxPercent.toLocaleString("es-AR")}%` : undefined,
+    detail: it.serials?.length ? `S/N: ${it.serials.join(", ")}` : undefined,
   }));
 }
 

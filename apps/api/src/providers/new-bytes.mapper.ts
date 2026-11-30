@@ -242,6 +242,8 @@ export interface NbOrderItem {
   perception?: number;
   /** Estado de la línea en una orden de compra (mismo código que la orden). */
   status?: string;
+  /** Números de serie entregados (solo pedidos ya facturados). */
+  serials?: string[];
 }
 
 /** Un paso del seguimiento de una orden de compra (GET …/{sucursal}/{número}/tracking). */

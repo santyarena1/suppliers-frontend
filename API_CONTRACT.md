@@ -475,6 +475,15 @@ Contrato entre `apps/web` y `apps/api`. Actualizado con el rediseño del buscado
 - **Estado**: IMPLEMENTADO
 - **Notas**: El listado `GET /providers/NEW_BYTES/orders` suele ser solo encabezado. Ver más vuelve a consultar el detalle. No se inventan nombres ni alícuotas: si el portal no manda ítems, la UI lo dice. Ítems pueden traer `ivaPercent` / `iva` (desde `product.price.iva`) para discriminar IVA 10,5 vs 21 en la ficha.
 
+### [FEATURE] New Bytes: vendedor, garantías, seriales y fee de dropshipping
+- **Método**: GET
+- **Ruta**: `/providers/NEW_BYTES/seller` · `/providers/NEW_BYTES/postsales` · `/providers/NEW_BYTES/postsales/:rmaId`
+- **Auth**: Bearer, capacidad `providerAccountAccess`, cuenta New Bytes con user/password del portal
+- **Body / Params**: `postsales` acepta `refresh=1`; el detalle acepta `admitted=true|false` (pre-ingreso o ingresada).
+- **Respuesta esperada**: `seller` → `{ seller: { name, role?, email?, phone?, whatsapp? } | null }`. `postsales` → `{ postsales: [{ rmaId, date?, status?, preStatus?, outboundStatus?, agent?, admitted? }] }`. Detalle → `{ lines: [{ code?, sku?, description?, serial?, fail?, test?, report?, action?, deliveryDate? }] }`. Además: los ítems de `/providers/NEW_BYTES/orders/:id` (Mis pedidos) traen `serials[]`, y `POST /providers/NEW_BYTES/checkout/shipping` y `/checkout/preview` traen `dropshippingFee: { percent, amount, finalAmount } | null` (USD).
+- **Estado**: IMPLEMENTADO
+- **Notas**: Sale de la API de New Bytes (conecta.nb.com.ar): `miCuenta/miVendedor`, `miCuenta/postventa`, `miCuenta/postventa/{rmaId}`, `orders/X{sucursal}{albarán}/serials/{producto}` y `carrito/dropshippingFee`. La documentación los declara como JSON genérico; los nombres de campo salen de cómo los muestra www.nb.com.ar. Todo solo lectura: iniciar o responder una garantía sigue en nb.com.ar.
+
 ### [FEATURE] Desglose fiscal en fichas de cuenta (sin imp. / IIBB / IVA 10,5 / IVA 21)
 - **Método**: GET (campos extra en respuestas ya existentes)
 - **Ruta**: `/providers/ELIT/account` · `/providers/ELIT/salenotes/:number` · `/providers/INVID/account` · `/providers/NEW_BYTES/orders/:id` · `/providers/*/drafts` · `/providers/AIR/account`

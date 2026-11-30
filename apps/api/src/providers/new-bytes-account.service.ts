@@ -14,8 +14,18 @@ import {
   parseNbTracking,
   pickBalanceFromClient,
   type NbComprobanteRow,
+  type NbOrderItem,
   type NbOrderRow,
 } from "./new-bytes.mapper";
+import {
+  nbSerialOrderKey,
+  parseNbPostsaleLines,
+  parseNbPostsales,
+  parseNbSeller,
+  parseNbSerials,
+  type NbPostsale,
+  type NbSeller,
+} from "./new-bytes-extras.mapper";
 import { documentFile } from "./document-file";
 import axios from "axios";
 
@@ -167,6 +177,7 @@ export class NewBytesAccountService {
     if (linesBody == null && !header) return { found: false as const };
 
     const items = linesBody != null ? parseNbOrderItems(linesBody) : [];
+    if (!purchase) await this.attachSerials(api, items, sucursal, number);
     const total = totalBody != null ? parseNbSubtotales(totalBody) : null;
     const detail: NbOrderRow = {
       ...(header ?? { orderNumber: number, branch: sucursal }),
@@ -179,5 +190,50 @@ export class NewBytesAccountService {
       ...(total?.exchangeRate != null ? { exchangeRate: total.exchangeRate } : {}),
     };
     return { found: true as const, ...detail };
+  }
+
+  /**
+   * Seriales de cada producto de un pedido ya armado (GET orders/X{sucursal}{albarán}/serials/{producto}).
+   * Lo que falle queda sin seriales: el detalle del pedido no depende de esto.
+   */
+  private async attachSerials(api: NewBytesApiClient, items: NbOrderItem[], branch: string, albNumber: string) {
+    const key = nbSerialOrderKey(branch, albNumber);
+    if (!key) return;
+    const withCode = items.filter((it) => it.code).slice(0, 40);
+    for (let i = 0; i < withCode.length; i += 5) {
+      await Promise.all(
+        withCode.slice(i, i + 5).map(async (it) => {
+          const body = await api
+            .get(`orders/${encodeURIComponent(key)}/serials/${encodeURIComponent(it.code!)}`)
+            .catch(() => null);
+          const serials = parseNbSerials(body);
+          if (serials.length > 0) it.serials = serials;
+        })
+      );
+    }
+  }
+
+  /** Vendedor asignado a la cuenta (GET miCuenta/miVendedor). */
+  async getSeller(credentials: Record<string, string>): Promise<{ seller: NbSeller | null }> {
+    const api = await this.client(credentials);
+    const body = await api.get("miCuenta/miVendedor").catch(() => null);
+    return { seller: parseNbSeller(body) };
+  }
+
+  /** Gestiones de garantía / postventa (GET miCuenta/postventa), solo lectura. */
+  async getPostsales(credentials: Record<string, string>): Promise<{ postsales: NbPostsale[] }> {
+    const api = await this.client(credentials);
+    const rows = await api.paginate("miCuenta/postventa", 20, 60);
+    return { postsales: parseNbPostsales(rows) };
+  }
+
+  /** Renglones de una gestión de postventa (GET miCuenta/postventa/{rmaId}?admitted=). */
+  async getPostsaleDetail(credentials: Record<string, string>, rmaId: string, admitted?: string) {
+    const id = rmaId?.trim();
+    if (!id) throw new BadRequestException("Falta el número de postventa");
+    const api = await this.client(credentials);
+    const params = admitted === "true" || admitted === "false" ? { admitted } : undefined;
+    const body = await api.get(`miCuenta/postventa/${encodeURIComponent(id)}`, params);
+    return { lines: parseNbPostsaleLines(body) };
   }
 }

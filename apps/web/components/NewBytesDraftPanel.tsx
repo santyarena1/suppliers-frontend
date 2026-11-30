@@ -73,6 +73,7 @@ export default function NewBytesDraftPanel({
   const [delivery, setDelivery] = useState<Delivery>("pickup");
   const [addressId, setAddressId] = useState("");
   const [quotes, setQuotes] = useState<NewBytesShippingQuote[]>([]);
+  const [dropFee, setDropFee] = useState<{ percent: number | null; amount: number; finalAmount: number | null } | null>(null);
   const [medioDeEnvioId, setMedioDeEnvioId] = useState("");
   const [dropShipping, setDropShipping] = useState(false);
   const [dropShippingClientName, setDropShippingClientName] = useState("");
@@ -174,6 +175,7 @@ export default function NewBytesDraftPanel({
   useEffect(() => {
     if (delivery !== "shipping") {
       setQuotes([]);
+      setDropFee(null);
       setMedioDeEnvioId("");
       setQuoting(false);
       return;
@@ -188,6 +190,7 @@ export default function NewBytesDraftPanel({
         if (cancelled) return;
         const next = res.data.quotes ?? [];
         setQuotes(next);
+        setDropFee(res.data.dropshippingFee ?? null);
         setMedioDeEnvioId((current) => (next.some((q) => q.id === current) ? current : next[0]?.id ?? ""));
       } catch (err: unknown) {
         if (!cancelled) {
@@ -417,6 +420,14 @@ export default function NewBytesDraftPanel({
             Drop
           </label>
         </div>
+      )}
+
+      {delivery === "shipping" && dropShipping && dropFee && (
+        <p className="text-xs text-amber-700 dark:text-amber-300">
+          New Bytes suma {formatUSD(dropFee.finalAmount ?? dropFee.amount)}
+          {dropFee.finalAmount != null ? " con IVA" : " + IVA"} por el servicio de dropshipping
+          {dropFee.percent != null ? ` (${dropFee.percent.toLocaleString("es-AR")}% de los productos)` : ""}. Se agrega al confirmar.
+        </p>
       )}
 
       {delivery === "shipping" && dropShipping && (

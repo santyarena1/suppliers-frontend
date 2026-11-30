@@ -17,6 +17,8 @@ export type AccountDetailItem = {
   iva?: string;
   indent?: boolean;
   badge?: string;
+  /** Línea chica debajo del producto (p. ej. números de serie). */
+  detail?: string;
 };
 export type AccountDetailDoc = { label: string; href?: string; filename?: string; pending?: boolean };
 
@@ -148,6 +150,9 @@ export default function AccountRowDetail({
                               </span>
                             ) : null}
                           </p>
+                          {it.detail ? (
+                            <p className="text-[11px] text-surface-500 font-mono break-all mt-0.5 select-all">{it.detail}</p>
+                          ) : null}
                         </td>
                         <td className="py-1.5 text-right text-surface-400 whitespace-nowrap">{formatQty(it.qty)}</td>
                         <td className="py-1.5 text-right tabular-nums text-surface-400 whitespace-nowrap pl-2">{formatMoneyCell(it.price)}</td>

@@ -2223,6 +2223,8 @@ export interface NewBytesOrder {
     internalTaxPercent?: number;
     perception?: number;
     status?: string;
+    /** Números de serie entregados (pedidos ya armados). */
+    serials?: string[];
   }[];
   subtotalUsd?: number;
   iva?: number;
@@ -2318,6 +2320,8 @@ export interface NewBytesCheckoutPreview {
   paymentOption?: string;
   paymentLabel?: string;
   dropShipping: boolean;
+  /** Servicio de dropshipping que New Bytes suma al confirmar (USD), si corresponde. */
+  dropshippingFee?: { percent: number | null; amount: number; finalAmount: number | null } | null;
   stockOk: boolean;
   availability: NewBytesAvailability;
   subtotal: number;
@@ -2396,7 +2400,47 @@ export const newBytesAccountApi = {
         },
       }
     ),
+  seller: () => api.get<{ seller: NewBytesSeller | null }>("/providers/NEW_BYTES/seller"),
+  postsales: (opts?: { refresh?: boolean }) =>
+    api.get<{ postsales: NewBytesPostsale[] }>("/providers/NEW_BYTES/postsales", {
+      params: opts?.refresh ? { refresh: 1 } : undefined,
+    }),
+  postsaleDetail: (rmaId: string, admitted?: boolean) =>
+    api.get<{ lines: NewBytesPostsaleLine[] }>(`/providers/NEW_BYTES/postsales/${encodeURIComponent(rmaId)}`, {
+      params: admitted == null ? undefined : { admitted: String(admitted) },
+    }),
 };
+
+export interface NewBytesSeller {
+  name: string;
+  role?: string;
+  email?: string;
+  phone?: string;
+  /** Solo dígitos, para wa.me. */
+  whatsapp?: string;
+}
+
+export interface NewBytesPostsale {
+  rmaId: string;
+  date?: string;
+  status?: string;
+  preStatus?: string;
+  outboundStatus?: string;
+  agent?: string;
+  admitted?: boolean;
+}
+
+export interface NewBytesPostsaleLine {
+  code?: string;
+  sku?: string;
+  description?: string;
+  serial?: string;
+  fail?: string;
+  test?: string;
+  report?: string;
+  action?: string;
+  deliveryDate?: string;
+}
 
 export type NewBytesCheckoutItemInput = { code: string; qty: number; name?: string };
 export type NewBytesCheckoutPayload = {
@@ -2422,7 +2466,12 @@ export const newBytesCheckoutApi = {
   cart: (body: { items: NewBytesCheckoutItemInput[]; dropPortalCodes?: string[] }) =>
     api.post<NewBytesCartSnapshot>("/providers/NEW_BYTES/checkout/cart", body),
   shipping: (body: { items: NewBytesCheckoutItemInput[]; addressId: string; dropPortalCodes?: string[] }) =>
-    api.post<{ address: NewBytesAddress; quotes: NewBytesShippingQuote[]; datosBultos: NewBytesDatosBultos | null }>(
+    api.post<{
+      address: NewBytesAddress;
+      quotes: NewBytesShippingQuote[];
+      datosBultos: NewBytesDatosBultos | null;
+      dropshippingFee?: NewBytesCheckoutPreview["dropshippingFee"];
+    }>(
       "/providers/NEW_BYTES/checkout/shipping",
       body
     ),

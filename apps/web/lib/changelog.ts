@@ -26,6 +26,29 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.34.0",
+    date: "2026-11-30",
+    title: "New Bytes: garantías, números de serie y tu vendedor",
+    changes: [
+      {
+        kind: "new",
+        text: "En la cuenta de New Bytes hay una pestaña Garantías con tus gestiones de postventa: estado, devolución y, en Ver más, cada producto con su número de serie, la falla, el diagnóstico y la resolución.",
+      },
+      {
+        kind: "new",
+        text: "En Mis pedidos de New Bytes, Ver más muestra los números de serie de cada producto entregado.",
+      },
+      {
+        kind: "new",
+        text: "Arriba de la cuenta de New Bytes aparece tu vendedor asignado, con WhatsApp, mail y teléfono.",
+      },
+      {
+        kind: "improved",
+        text: "En el carrito de New Bytes, al tildar Drop se ve cuánto suma New Bytes por el servicio de dropshipping antes de confirmar.",
+      },
+    ],
+  },
+  {
     version: "2.33.0",
     date: "2026-11-26",
     title: "El carrito recuerda las opciones de tu último pedido",

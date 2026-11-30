@@ -284,6 +284,36 @@ export class ProvidersController {
     return this.newBytesAccountService.getProfile(await this.newBytesCredentials(tenant));
   }
 
+  /** Vendedor asignado en New Bytes (nombre, mail, teléfono, WhatsApp). */
+  @RequiresCapability("providerAccountAccess")
+  @Get("providers/NEW_BYTES/seller")
+  async newBytesSeller(@CurrentTenant() tenant: TenantContext) {
+    const key = `${tenant.tenantId}:NEW_BYTES:seller`;
+    return this.accountCache.wrap(key, false, async () =>
+      this.newBytesAccountService.getSeller(await this.newBytesCredentials(tenant))
+    );
+  }
+
+  /** Gestiones de garantía (postventa) de New Bytes, solo lectura. */
+  @RequiresCapability("providerAccountAccess")
+  @Get("providers/NEW_BYTES/postsales")
+  async newBytesPostsales(@CurrentTenant() tenant: TenantContext, @Query("refresh") refresh?: string) {
+    const key = `${tenant.tenantId}:NEW_BYTES:postsales`;
+    return this.accountCache.wrap(key, wantsRefresh(refresh), async () =>
+      this.newBytesAccountService.getPostsales(await this.newBytesCredentials(tenant))
+    );
+  }
+
+  @RequiresCapability("providerAccountAccess")
+  @Get("providers/NEW_BYTES/postsales/:rmaId")
+  async newBytesPostsaleDetail(
+    @CurrentTenant() tenant: TenantContext,
+    @Param("rmaId") rmaId: string,
+    @Query("admitted") admitted?: string
+  ) {
+    return this.newBytesAccountService.getPostsaleDetail(await this.newBytesCredentials(tenant), rmaId, admitted);
+  }
+
   @RequiresCapability("providerAccountAccess")
   @Get("providers/NEW_BYTES/documents")
   async newBytesDocument(@CurrentTenant() tenant: TenantContext, @Query("voucherId") voucherId: string) {
