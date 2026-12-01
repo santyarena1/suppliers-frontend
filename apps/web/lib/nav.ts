@@ -292,7 +292,7 @@ export const NAV_ITEMS: NavItemDef[] = [
   },
   {
     id: "admin",
-    href: "/admin",
+    href: "/adminnodo",
     label: "Administración",
     icon: Users,
     module: "admin",

@@ -14,7 +14,11 @@ const KIND_LABEL: Record<ListDiscountKind, string> = { BRAND: "Marca", CATEGORY:
  * los que quieras por marca o categoría. Gana el más específico (marca, después
  * categoría, después el general). Se aplican al leer: cambiarlos no toca la lista.
  */
-export default function ListDiscountsPanel({ provider }: { provider: string }) {
+export default function ListDiscountsPanel({ provider, providerName }: { provider: string; providerName?: string }) {
+  // Un local de venta (HardGamers / Compra Gamer) publica precio al público; un distribuidor, su lista.
+  const retailLocal = provider.startsWith("LIST_RETAIL_");
+  const who = providerName || (retailLocal ? "este local" : "este proveedor");
+  const priceWord = retailLocal ? "el precio que publica en su web" : "el precio de su lista";
   const [data, setData] = useState<ListDiscounts | null>(null);
   const [general, setGeneral] = useState("");
   const [rows, setRows] = useState<RuleRow[]>([]);
@@ -85,21 +89,30 @@ export default function ListDiscountsPanel({ provider }: { provider: string }) {
   return (
     <div className="max-w-2xl flex flex-col gap-5">
       <div>
-        <h2 className="text-sm font-semibold text-white">Descuentos sobre su lista</h2>
-        <p className="text-xs text-surface-400 mt-1">
-          Tu costo es el precio de su lista menos el descuento. Si un producto entra en varias reglas, gana la de su
-          marca; si no tiene, la de su categoría; si no, el general.
+        <h2 className="text-sm font-semibold text-white">¿{who} te hace descuento?</h2>
+        <p className="text-xs text-surface-400 mt-1 max-w-[62ch]">
+          En NODO ves {priceWord}. Si a vos te vende más barato, cargá acá cuánto te descuenta y en la búsqueda, el
+          comparador y el carrito vas a ver tu precio real. <strong className="text-surface-200">Si no te hace descuento, no
+          hace falta tocar nada.</strong>
         </p>
       </div>
 
-      <label className="flex items-center gap-3">
-        <span className="text-sm text-surface-200 w-40">Descuento general</span>
-        <PercentInput value={general} onChange={(v) => { setGeneral(v); setSaved(false); }} />
-      </label>
+      <div className="flex flex-col gap-1.5">
+        <label className="flex items-center gap-3">
+          <span className="text-sm text-surface-200 w-48">Descuento en todos sus productos</span>
+          <PercentInput value={general} onChange={(v) => { setGeneral(v); setSaved(false); }} />
+        </label>
+        <p className="text-xs text-surface-500">Por ejemplo, si te hace un 5 % en todo, poné 5.</p>
+      </div>
 
       <div className="flex flex-col gap-2">
-        <p className="text-sm text-surface-200">Por marca o categoría</p>
-        {rows.length === 0 && <p className="text-xs text-surface-500">Sin reglas: se aplica solo el general.</p>}
+        <div>
+          <p className="text-sm text-surface-200">Otro descuento para algunas marcas o categorías <span className="text-surface-500">(opcional)</span></p>
+          <p className="text-xs text-surface-500 mt-0.5 max-w-[62ch]">
+            Por ejemplo: 5 % en todo, pero 10 % en Logitech. Un producto toma el descuento de su marca si lo cargaste; si
+            no, el de su categoría; y si no, el de todos sus productos.
+          </p>
+        </div>
         {rows.map((r, i) => (
           <div key={i} className="flex flex-wrap items-center gap-2">
             <select
@@ -121,7 +134,7 @@ export default function ListDiscountsPanel({ provider }: { provider: string }) {
             <button
               type="button"
               onClick={() => { setRows((prev) => prev.filter((_, j) => j !== i)); setSaved(false); }}
-              aria-label="Quitar regla"
+              aria-label="Quitar este descuento"
               className="p-2 text-surface-500 hover:text-red-400"
             >
               <Trash2 className="w-4 h-4" />
@@ -139,7 +152,7 @@ export default function ListDiscountsPanel({ provider }: { provider: string }) {
           onClick={() => setRows((prev) => [...prev, { kind: "BRAND", label: "", percent: "" }])}
           className="self-start flex items-center gap-1.5 text-xs text-brand-400 hover:text-brand-300 mt-1"
         >
-          <Plus className="w-3.5 h-3.5" /> Agregar regla
+          <Plus className="w-3.5 h-3.5" /> Agregar una marca o categoría
         </button>
       </div>
 
@@ -152,7 +165,7 @@ export default function ListDiscountsPanel({ provider }: { provider: string }) {
         >
           {saving && <Loader2 className="w-4 h-4 animate-spin" />} Guardar descuentos
         </button>
-        {saved && <span className="text-xs text-emerald-400">Guardado. Los precios ya se ven con estos descuentos.</span>}
+        {saved && <span className="text-xs text-emerald-400">Guardado. Los precios de {who} ya se ven con tu descuento.</span>}
         {error && <span className="text-xs text-red-400">{error}</span>}
       </div>
     </div>

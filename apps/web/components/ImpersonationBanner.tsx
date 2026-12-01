@@ -39,7 +39,7 @@ export default function ImpersonationBanner() {
         type="button"
         onClick={() => {
           stopImpersonation();
-          window.location.href = "/admin";
+          window.location.href = "/adminnodo";
         }}
         className="inline-flex items-center gap-1 rounded bg-amber-950/15 px-2 py-0.5 font-semibold transition hover:bg-amber-950/25"
       >

@@ -121,7 +121,7 @@ api.interceptors.response.use(
       }
       if (stopImpersonation()) {
         persistAuthCookie();
-        window.location.href = "/admin?impersonacion=vencida";
+        window.location.href = "/adminnodo?impersonacion=vencida";
         return Promise.reject(error);
       }
       localStorage.removeItem("token");

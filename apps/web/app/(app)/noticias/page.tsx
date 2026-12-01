@@ -68,7 +68,7 @@ export default function NoticiasPage() {
         </div>
         <div className="flex items-center gap-3">
           {admin && (
-            <Link href="/admin?tab=news" className="text-[13px] text-surface-400 hover:text-white">
+            <Link href="/adminnodo?tab=news" className="text-[13px] text-surface-400 hover:text-white">
               Administrar
             </Link>
           )}

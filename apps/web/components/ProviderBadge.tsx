@@ -14,7 +14,8 @@ export function providerLabel(provider: string, override?: string): string {
   const cached = cachedMyProviders()?.find((p) => p.provider === provider)?.name;
   if (cached) return cached;
   // Proveedor por lista sin nombre a mano: "LIST_ACME_SRL" → "Acme Srl".
-  const body = provider.startsWith("LIST_") ? provider.slice(5) : provider;
+  // Local de venta: "LIST_RETAIL_THE_GAMER_SHOP" → "The Gamer Shop".
+  const body = provider.startsWith("LIST_RETAIL_") ? provider.slice(12) : provider.startsWith("LIST_") ? provider.slice(5) : provider;
   return body
     .toLowerCase()
     .split("_")

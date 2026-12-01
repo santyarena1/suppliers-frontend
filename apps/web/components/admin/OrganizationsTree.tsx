@@ -748,7 +748,7 @@ function TenantPanel({
           <div className="flex items-center gap-2 flex-shrink-0">
             {tenant.type === "RETAILER" && (
               <Link
-                href={`/admin?tab=subscriptions&org=${tenant.id}`}
+                href={`/adminnodo?tab=subscriptions&org=${tenant.id}`}
                 className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md border border-brand-500/40 text-brand-200 hover:text-white hover:border-brand-400 transition-colors"
                 title="Cambiar plan, dar cortesía, extender, registrar pagos"
               >

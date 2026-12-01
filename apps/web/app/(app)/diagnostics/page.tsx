@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 export default function DiagnosticsRedirectPage() {
   const router = useRouter();
   useEffect(() => {
-    router.replace("/admin?tab=diagnostics");
+    router.replace("/adminnodo?tab=diagnostics");
   }, [router]);
   return null;
 }

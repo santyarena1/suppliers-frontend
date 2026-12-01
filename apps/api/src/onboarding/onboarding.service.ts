@@ -176,7 +176,7 @@ export class OnboardingService {
     const preview = Boolean(user.onboardingPreviewRestoreTenantId);
     if (user.role === "ROLE_ADMIN" && !preview) {
       throw new ForbiddenException(
-        "Para probar el onboarding como superadmin, iniciá el preview desde la landing"
+        "Para probar el alta como superadmin, usá «Probar el alta como comercio nuevo» en Administración"
       );
     }
     const existing = await this.tenantContext.forUser(userId);

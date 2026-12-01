@@ -26,6 +26,25 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.36.1",
+    date: "2026-12-01",
+    title: "Locales de venta más claros",
+    changes: [
+      {
+        kind: "improved",
+        text: "Al sumar un local de venta (como The Gamer Shop o Compra Gamer) te avisamos mientras traemos sus productos, que la primera vez tarda unos minutos. La pantalla se actualiza sola.",
+      },
+      {
+        kind: "improved",
+        text: "La pestaña «Tu descuento» explica para qué es: si el local te vende más barato que lo que publica, cargás cuánto y ves tu precio real. Si no te hace descuento, no hace falta tocar nada.",
+      },
+      {
+        kind: "fixed",
+        text: "En un local de venta ya no aparecen «Con stock», «Lista de precios», «Listas» ni «Pedidos», que no aplicaban.",
+      },
+    ],
+  },
+  {
     version: "2.36.0",
     date: "2026-12-01",
     title: "El plan se activa solo al pagar con Mercado Pago",

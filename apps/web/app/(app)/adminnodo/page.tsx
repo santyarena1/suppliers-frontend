@@ -19,6 +19,7 @@ import SubscriptionsPanel from "@/components/admin/SubscriptionsPanel";
 import SystemHealthPanel from "@/components/admin/health/SystemHealthPanel";
 import InboxPanel from "@/components/admin/inbox/InboxPanel";
 import AdminStorefrontsPanel from "@/components/admin/AdminStorefrontsPanel";
+import OnboardingPreviewButton from "@/components/admin/OnboardingPreviewButton";
 import { inboxApi } from "@/lib/inbox";
 import {
   Loader2, CheckCircle2, XCircle, Zap, Network, DollarSign, Activity, Tags,
@@ -76,7 +77,7 @@ function AdminPageInner() {
   useEffect(() => {
     const q = searchParams.get("tab");
     if (q && LEGACY_TABS.has(q)) {
-      router.replace("/admin", { scroll: false });
+      router.replace("/adminnodo", { scroll: false });
       setTab("organizations");
       return;
     }
@@ -85,7 +86,7 @@ function AdminPageInner() {
 
   function selectTab(next: Tab) {
     setTab(next);
-    const url = next === "organizations" ? "/admin" : `/admin?tab=${next}`;
+    const url = next === "organizations" ? "/adminnodo" : `/adminnodo?tab=${next}`;
     router.replace(url, { scroll: false });
   }
 
@@ -111,6 +112,9 @@ function AdminPageInner() {
                   Directorio de organizaciones y personas · sesión como{" "}
                   <span className="text-yellow-400 font-medium">{currentUser?.username}</span>
                 </p>
+              </div>
+              <div className="ml-auto">
+                <OnboardingPreviewButton />
               </div>
             </div>
           </header>

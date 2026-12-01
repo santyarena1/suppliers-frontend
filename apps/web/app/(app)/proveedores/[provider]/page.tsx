@@ -83,13 +83,16 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
   const provider = raw.toUpperCase() as Provider;
   const valid = isProviderKey(provider);
   const listBased = isListProvider(provider);
+  // Local de venta que NODO lee de HardGamers / Compra Gamer: sus productos llegan solos,
+  // sin listas, stock ni pedidos. Solo se le carga el descuento que te hace.
+  const retailLocal = provider.startsWith("LIST_RETAIL_");
   // Distribuidor de ejemplo del recorrido: muestra todas las pestañas con contenido demo.
   const demo = isDemoProvider(provider);
   const hasAdapter = IMPLEMENTED_PROVIDERS.includes(provider);
   // Ashir, HDC, Gaming City: no hay API. El Excel del comercio es el canal.
   const spreadsheet = !listBased && !hasAdapter;
 
-  const [tab, setTabRaw] = useState<ProviderTab>(listBased || spreadsheet ? "lists" : "resumen");
+  const [tab, setTabRaw] = useState<ProviderTab>(retailLocal ? "descuentos" : listBased || spreadsheet ? "lists" : "resumen");
   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
   // "Mi cuenta" y "Márgenes" son secciones de Configuración: los links viejos (?tab=credentials) llevan ahí.
   const setTab = useCallback((next: ProviderTab) => {
@@ -324,6 +327,13 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
   // El mínimo depende de la cuenta (Solution Box por API oficial: 1 h). Sin status, el de siempre.
   const minSync = status?.minSyncMinutes ?? MIN_SYNC_MINUTES[provider] ?? 0;
 
+  const retailPreparing = retailLocal && !loadingStatus && !(status?.total && status.total > 0);
+  useEffect(() => {
+    if (!retailPreparing) return;
+    const id = setInterval(() => void loadStatus({ silent: true }), 15_000);
+    return () => clearInterval(id);
+  }, [retailPreparing, provider]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!liveSync) return;
     const id = setInterval(() => void loadStatus({ silent: true }), 1200);
@@ -505,7 +515,39 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
                   />
                 )}
 
+                {retailPreparing && (
+                  <div role="status" className="flex gap-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3">
+                    <Loader2 className="mt-0.5 h-4 w-4 flex-shrink-0 animate-spin text-sky-300" />
+                    <div className="text-sm">
+                      <p className="font-semibold text-white">Estamos trayendo los productos de {providerLabel(provider)}</p>
+                      <p className="mt-1 text-surface-300">
+                        La primera vez tarda unos minutos. No hace falta que hagas nada: cuando terminen aparecen solos en la
+                        búsqueda y en el comparador, y esta pantalla se actualiza sola.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 {/* Stats */}
+                {retailLocal ? (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <StatCard label="Productos" value={status?.total} icon={Boxes} loading={loadingStatus} />
+                  <div className="bg-surface-900 border border-surface-800 rounded-xl p-4 flex flex-col justify-between">
+                    <span className="text-[10px] font-semibold text-surface-500 uppercase tracking-wider">Precios</span>
+                    <span className="text-sm font-semibold text-white mt-1">Los de su web, con IVA</span>
+                  </div>
+                  <div className="bg-surface-900 border border-surface-800 rounded-xl p-4 flex flex-col justify-between">
+                    <span className="text-[10px] font-semibold text-surface-500 uppercase tracking-wider">De dónde salen</span>
+                    <span className="text-sm font-semibold text-white mt-1">Se actualizan solos</span>
+                  </div>
+                  <div className="bg-surface-900 border border-surface-800 rounded-xl p-4 flex flex-col justify-between">
+                    <span className="text-[10px] font-semibold text-surface-500 uppercase tracking-wider">Última actualización</span>
+                    <span className="text-sm font-semibold text-white mt-1">
+                      {status?.lastSyncedAt ? new Date(status.lastSyncedAt).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : "—"}
+                    </span>
+                  </div>
+                </div>
+                ) : (
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   <StatCard label="En catálogo" value={status?.total} icon={Boxes} loading={loadingStatus} />
                   <StatCard label="Con stock" value={status?.withStock} icon={PackageCheck} loading={loadingStatus} accent="emerald" />
@@ -548,18 +590,21 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
                     </span>
                   </div>
                 </div>
+                )}
 
                 {/* Tabs */}
                 <div className="flex border-b border-surface-800 overflow-x-auto scrollbar-none" data-tour="provider-tabs">
                   {[
-                    ...(demo ? [] : [{ key: "resumen" as const, label: "Resumen" }]),
-                    ...(listPriced ? [{ key: "lists" as const, label: "Listas", shortLabel: "Listas" }] : []),
-                    ...(listBased && isRetailer && !demo ? [{ key: "descuentos" as const, label: "Descuentos", shortLabel: "Desc." }] : []),
+                    ...(demo || retailLocal ? [] : [{ key: "resumen" as const, label: "Resumen" }]),
+                    ...(listPriced && !retailLocal ? [{ key: "lists" as const, label: "Listas", shortLabel: "Listas" }] : []),
+                    ...(listBased && isRetailer && !demo
+                      ? [{ key: "descuentos" as const, label: retailLocal ? "Tu descuento" : "Descuentos", shortLabel: "Desc." }]
+                      : []),
                     ...((listBased || spreadsheet) && !demo
                       ? []
                       : [{ key: "sync" as const, label: "Actualizaciones", shortLabel: "Sync" }]),
                     { key: "catalog" as const, label: "Catálogo" },
-                    ...(listPriced ? [{ key: "orders" as const, label: "Pedidos", shortLabel: "Pedidos" }] : []),
+                    ...(listPriced && !retailLocal ? [{ key: "orders" as const, label: "Pedidos", shortLabel: "Pedidos" }] : []),
                     ...(provider === "INVID" ? [{ key: "invid-account" as const, label: "Pedidos y cuenta", shortLabel: "Cuenta" }] : []),
                     ...(provider === "NEW_BYTES" ? [{ key: "nb-account" as const, label: "Pedidos y cuenta", shortLabel: "Cuenta" }] : []),
                     ...(provider === "ELIT" ? [{ key: "elit-account" as const, label: "Pedidos y cuenta", shortLabel: "Cuenta" }] : []),
@@ -599,7 +644,7 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
                 )}
 
                 {tab === "orders" && listPriced && <NodoOrdersPanel provider={provider} />}
-                {tab === "descuentos" && listBased && isRetailer && !demo && <ListDiscountsPanel provider={provider} />}
+                {tab === "descuentos" && listBased && isRetailer && !demo && <ListDiscountsPanel provider={provider} providerName={providerLabel(provider)} />}
 
                 {demo && tab === "lists" && <DemoListsPanel providerName={providerLabel(provider)} />}
                 {tab === "lists" && listPriced && !demo && (
