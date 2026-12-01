@@ -437,7 +437,7 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
                     // «Al día» solo si de verdad lo está: con la última prueba fallida o precios viejos, se dice.
                     const old = !status?.lastSyncedAt || Date.now() - new Date(status.lastSyncedAt).getTime() > 2 * 86_400_000;
                     const pill = listPriced
-                      ? ["Por lista", "bg-sky-500/15 text-sky-300"]
+                      ? [retailLocal ? "Local de venta" : "Por lista", "bg-sky-500/15 text-sky-300"]
                       : !status
                         ? ["…", "bg-surface-800 text-surface-400"]
                         : health?.paused
@@ -453,7 +453,9 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
                   })()}
                   <span className="hidden sm:inline">
                     {listPriced
-                      ? "Precios de la lista que subís"
+                      ? retailLocal
+                        ? "Precios que publica en su web, con IVA · se actualizan solos"
+                        : "Precios de la lista que subís"
                       : status?.lastSyncedAt
                         ? `Precios del ${new Date(status.lastSyncedAt).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${config?.enabled ? ` · se actualizan cada ${Math.round(config.syncIntervalMinutes / 60)} h` : ""}`
                         : "Todavía sin actualizar"}
