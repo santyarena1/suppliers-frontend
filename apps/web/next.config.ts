@@ -27,7 +27,7 @@ const API_ORIGIN = (() => {
  */
 const STRICT_CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://accounts.google.com https://challenges.cloudflare.com https://cdn.jsdelivr.net",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://accounts.google.com https://challenges.cloudflare.com https://cdn.jsdelivr.net",
   `connect-src 'self' ${API_ORIGIN} https://dolarapi.com https://accounts.google.com https://challenges.cloudflare.com https://cdn.jsdelivr.net`,
   "img-src 'self' data: blob: https: http:",
   "media-src 'self' data: blob: https:",
