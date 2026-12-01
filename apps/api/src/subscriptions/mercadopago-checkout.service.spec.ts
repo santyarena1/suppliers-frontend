@@ -40,5 +40,10 @@ describe("cobro del plan por Mercado Pago", () => {
     const body = mocked.post.mock.calls[0][1] as { items: { unit_price: number; currency_id: string; title: string }[]; external_reference: string };
     expect(body.items[0]).toMatchObject({ unit_price: 47565, currency_id: "ARS", title: "NODO Pro · 1 mes" });
     expect(body.external_reference).toBe("nodo-sub:t1");
+    // El pago aprobado se registra solo: MP avisa a la API y devuelve la cuota en dólares.
+    expect(body).toMatchObject({
+      metadata: { amount_usd: 30, rate: 1585.5, plan: "PRO" },
+      notification_url: expect.stringMatching(/\/webhooks\/mercadopago\?source_news=webhooks$/),
+    });
   });
 });

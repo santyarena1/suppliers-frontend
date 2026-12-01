@@ -1408,7 +1408,20 @@ pedido (carrito de NODO) no sirven como costo real de un pedido en esquema.
 - **Body / Params**: nada
 - **Respuesta esperada**: `{ url, dynamic, amountUsd, amountArs, rate }`. Con `MERCADOPAGO_ACCESS_TOKEN` en el servidor, `url` es un Checkout Pro armado en el momento por la cuota vigente (plan o precio pactado + módulos) en pesos al dólar oficial (dolarapi, venta), `external_reference: nodo-sub:<tenantId>`. Sin token, `dynamic: false` y el link fijo de siempre.
 - **Estado**: IMPLEMENTADO
-- **Notas**: el pago todavía se registra con «Ya pagué» o desde el admin; falta el aviso automático de Mercado Pago (webhook). Desde 2026-11-30: solo `OWNER`/`ADMIN` o `team.manage` (403 con el motivo; la web lo muestra y no abre nada). Con `dynamic: false` la web muestra `amountUsd` al lado del botón («El link es genérico: pagá exactamente …»). La vuelta (`/suscripcion?mp=ok|pendiente|error`) muestra un aviso; con `ok`/`pendiente` la web manda sola `POST /my/subscription/payment-notice` con `reference` = `payment_id` (o `collection_id`).
+- **Notas**: desde 2026-12-01 el pago aprobado se registra solo (ver «Pagos del plan por Mercado Pago, automáticos»). Desde 2026-11-30: solo `OWNER`/`ADMIN` o `team.manage` (403 con el motivo; la web lo muestra y no abre nada). Con `dynamic: false` la web muestra `amountUsd` al lado del botón («El link es genérico: pagá exactamente …»). La vuelta (`/suscripcion?mp=ok|pendiente|error`) muestra un aviso; con `ok`/`pendiente` la web manda sola `POST /my/subscription/payment-notice` con `reference` = `payment_id` (o `collection_id`).
+
+### [FEATURE] Pagos del plan por Mercado Pago, automáticos — 2026-12-01
+- **Método**: POST
+- **Ruta**: `/webhooks/mercadopago` (público, sin auth) · cambio en `/my/subscription/payment-notice` y `/my/subscription/mercadopago`
+- **Auth**: el webhook es público; no confía en el cuerpo: con el id vuelve a leer `GET https://api.mercadopago.com/v1/payments/:id` con `MERCADOPAGO_ACCESS_TOKEN` (solo ve cobros de la cuenta de NODO).
+- **Body / Params**: el aviso de MP (`{ type: "payment", data: { id } }` o `?topic=payment&id=` / `?data.id=`). Otros tipos se ignoran.
+- **Respuesta esperada**: `200 { received: true, result? }` con `result` = `registered|already|reversed|waiting|ignored`; `503` si MP no respondió (MP reintenta).
+- **Estado**: IMPLEMENTADO
+- **Notas**:
+  - El checkout suma `metadata: { amount_usd, rate, plan }` y `notification_url: <PUBLIC_API_URL>/webhooks/mercadopago?source_news=webhooks`.
+  - Pago `approved` con `external_reference: nodo-sub:<tenantId>` → `registerPayment` (provider `MERCADOPAGO`, `externalReference` = id del pago, 1 mes, monto `amount_usd` o la cuota vigente, actor sistema) y aviso en la bandeja (sin mail). Único por `(provider, externalReference)`: nunca se registra dos veces.
+  - `refunded|charged_back|cancelled` de un pago registrado → queda `REFUNDED` y aviso en la bandeja; el plan no se toca.
+  - `payment-notice` con `reference` numérico: primero intenta lo mismo (solo con pagos de ese comercio). Si quedó registrado devuelve `{ received: true, registered: true }` sin crear el aviso manual; si no, sigue como antes.
 
 ### [FEATURE] Aviso de pago sin duplicados — 2026-11-30
 - **Método**: POST

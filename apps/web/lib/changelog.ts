@@ -26,6 +26,21 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.36.0",
+    date: "2026-12-01",
+    title: "El plan se activa solo al pagar con Mercado Pago",
+    changes: [
+      {
+        kind: "new",
+        text: "Cuando pagás el plan con Mercado Pago, se registra solo y tu cuenta queda activa apenas se aprueba el pago. No hace falta tocar «Ya pagué» ni esperar a que lo confirmemos.",
+      },
+      {
+        kind: "improved",
+        text: "Si pagaste con Mercado Pago y cargás el número de operación en «Ya pagué», lo buscamos al momento y, si está aprobado, el plan se activa ahí mismo.",
+      },
+    ],
+  },
+  {
     version: "2.35.5",
     date: "2026-11-30",
     title: "El recorrido deja el carrito limpio",

@@ -26,6 +26,7 @@ import {
 } from "./dto/subscription.dto";
 import { SubscriptionsService } from "./subscriptions.service";
 import { MercadoPagoCheckoutService } from "./mercadopago-checkout.service";
+import { MercadoPagoPaymentsService } from "./mercadopago-payments.service";
 
 /**
  * "Plan y facturación" del comercio (Tipo 1). Todo sigue andando con la
@@ -37,7 +38,8 @@ import { MercadoPagoCheckoutService } from "./mercadopago-checkout.service";
 export class MySubscriptionController {
   constructor(
     private readonly subscriptions: SubscriptionsService,
-    private readonly mercadoPago: MercadoPagoCheckoutService
+    private readonly mercadoPago: MercadoPagoCheckoutService,
+    private readonly mercadoPagoPayments: MercadoPagoPaymentsService
   ) {}
 
   /** Link de Mercado Pago con la cuota de hoy en pesos (dólar oficial del día). */
@@ -62,8 +64,18 @@ export class MySubscriptionController {
     return this.subscriptions.request(tenant, dto);
   }
 
+  /**
+   * «Ya pagué» (o la vuelta de Mercado Pago). Si el número es un pago aprobado de
+   * Mercado Pago de este comercio, se registra y el plan se activa al instante; si
+   * no (transferencia, pendiente, MP caído), queda el aviso para Administración.
+   */
   @Post("payment-notice")
-  paymentNotice(@CurrentTenant() tenant: TenantContext, @Body() dto: PaymentNoticeDto) {
+  async paymentNotice(@CurrentTenant() tenant: TenantContext, @Body() dto: PaymentNoticeDto) {
+    const reference = dto.reference?.trim() || "";
+    if (reference && this.mercadoPagoPayments.enabled && /^\d{1,20}$/.test(reference)) {
+      const result = await this.mercadoPagoPayments.sync(reference, tenant.tenantId).catch(() => null);
+      if (result === "registered" || result === "already") return { received: true, registered: true };
+    }
     return this.subscriptions.paymentNotice(tenant, dto);
   }
 }

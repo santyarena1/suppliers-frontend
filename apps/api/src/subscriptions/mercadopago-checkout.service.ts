@@ -3,6 +3,8 @@ import axios from "axios";
 import { FxService } from "../catalog-api/core/fx.service";
 import type { TenantContext } from "../tenants/tenant-context.service";
 import { SubscriptionsService } from "./subscriptions.service";
+import { SUBSCRIPTION_REFERENCE_PREFIX } from "./mercadopago-payments.service";
+import { publicApiUrl } from "../catalog-api/core/public-urls";
 
 /** Link fijo de siempre: se usa si todavía no hay credenciales de Mercado Pago cargadas. */
 export const NODO_MERCADOPAGO_FALLBACK_URL = "https://mpago.la/1UXHapj";
@@ -27,6 +29,7 @@ export interface MercadoPagoCheckout {
  *
  * Necesita `MERCADOPAGO_ACCESS_TOKEN` (credenciales de producción de la cuenta de
  * NODO en Mercado Pago). Sin eso, devuelve el link fijo de siempre.
+ * El pago aprobado lo registra solo MercadoPagoPaymentsService (aviso de MP o vuelta del comercio).
  */
 @Injectable()
 export class MercadoPagoCheckoutService {
@@ -63,7 +66,11 @@ export class MercadoPagoCheckoutService {
               unit_price: amountArs,
             },
           ],
-          external_reference: `nodo-sub:${tenant.tenantId}`,
+          external_reference: `${SUBSCRIPTION_REFERENCE_PREFIX}${tenant.tenantId}`,
+          // Lo lee MercadoPagoPaymentsService al registrar el pago (MP la devuelve en snake_case).
+          metadata: { amount_usd: charge.amountUsd, rate: fx.rate, plan: charge.plan },
+          // Aviso de MP al aprobarse: el plan se activa solo.
+          notification_url: `${publicApiUrl()}/webhooks/mercadopago?source_news=webhooks`,
           statement_descriptor: "NODO",
           back_urls: { success: `${web}/suscripcion?mp=ok`, pending: `${web}/suscripcion?mp=pendiente`, failure: `${web}/suscripcion?mp=error` },
           auto_return: "approved",

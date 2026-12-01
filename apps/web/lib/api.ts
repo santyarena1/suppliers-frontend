@@ -4972,7 +4972,7 @@ export const subscriptionApi = {
     api.post<{ applied: boolean; requested: boolean; subscription: MySubscription }>("/my/subscription/upgrade", { plan, message }),
   request: (plan: TenantPlan, message?: string) => api.post<{ requested: boolean }>("/my/subscription/request", { plan, message }),
   paymentNotice: (data: { reference?: string; message?: string }) =>
-    api.post<{ received: boolean }>("/my/subscription/payment-notice", data),
+    api.post<{ received: boolean; registered?: boolean }>("/my/subscription/payment-notice", data),
 };
 
 export const adminSubscriptionsApi = {

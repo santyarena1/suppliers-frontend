@@ -103,12 +103,12 @@ type MpReturn = "ok" | "pendiente" | "error";
 
 /**
  * Vuelta de Mercado Pago (`back_urls`: ?mp=ok|pendiente|error). Con pago aprobado
- * o pendiente se manda solo el aviso «Ya pagué» con el número de operación, una
- * vez por operación (el API también descarta un número ya avisado). Después se
- * limpia la URL para que recargar no repita nada.
+ * o pendiente se manda solo el aviso con el número de operación, una vez por
+ * operación: si el pago ya está aprobado, el API lo registra y el plan queda activo
+ * en el momento (`registered`). Después se limpia la URL para que recargar no repita nada.
  */
 function MercadoPagoReturn() {
-  const [state, setState] = useState<{ status: MpReturn; noticed: "sending" | "sent" | "failed" | null } | null>(null);
+  const [state, setState] = useState<{ status: MpReturn; noticed: "sending" | "sent" | "failed" | null; registered?: boolean } | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -149,13 +149,13 @@ function MercadoPagoReturn() {
             ? "Aviso automático: volvió de Mercado Pago con el pago aprobado."
             : "Aviso automático: volvió de Mercado Pago con el pago pendiente.",
       })
-      .then(() => {
+      .then((res) => {
         try {
           window.sessionStorage.setItem(key, "1");
         } catch {
           /* nada */
         }
-        setState({ status, noticed: "sent" });
+        setState({ status, noticed: "sent", registered: !!res.data?.registered });
         invalidateSubscription();
       })
       .catch(() => setState({ status, noticed: "failed" }));
@@ -190,16 +190,20 @@ function MercadoPagoReturn() {
     >
       {ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-300" /> : <CalendarClock className="mt-0.5 h-4 w-4 flex-shrink-0 text-sky-300" />}
       <div className="text-sm">
-        <p className="font-semibold text-white">{ok ? "Recibimos tu pago" : "Tu pago quedó pendiente en Mercado Pago"}</p>
+        <p className="font-semibold text-white">
+          {!ok ? "Tu pago quedó pendiente en Mercado Pago" : state.registered ? "Listo: tu pago quedó registrado" : "Recibimos tu pago"}
+        </p>
         <p className="mt-1 text-surface-300">
-          {ok
-            ? "Lo confirmamos a mano y se activa en el día. Lo vas a ver acá, en el historial de pagos."
-            : "Mercado Pago todavía no lo acreditó (pasa con efectivo o algunas tarjetas). Cuando se acredite lo confirmamos y lo vas a ver acá."}
+          {!ok
+            ? "Mercado Pago todavía no lo acreditó (pasa con efectivo o algunas tarjetas). Cuando se acredite, el plan se activa solo y lo vas a ver acá."
+            : state.registered
+              ? "Tu plan está activo. El pago ya figura acá abajo, en el historial de pagos."
+              : "Apenas Mercado Pago lo confirma, el plan se activa solo y el pago aparece acá, en el historial de pagos."}
         </p>
         <p className="mt-1 text-xs text-surface-400">
-          {state.noticed === "sending" && "Avisándole al equipo de NODO…"}
-          {state.noticed === "sent" && "Ya le avisamos al equipo de NODO: no hace falta que toques «Ya pagué»."}
-          {state.noticed === "failed" && "No pudimos avisarle al equipo. Tocá «Ya pagué» abajo con el número de operación."}
+          {state.noticed === "sending" && "Buscando tu pago en Mercado Pago…"}
+          {state.noticed === "sent" && "No hace falta que toques «Ya pagué»."}
+          {state.noticed === "failed" && "No pudimos confirmarlo todavía. Si en un rato no ves el pago, tocá «Ya pagué» abajo con el número de operación."}
         </p>
       </div>
     </div>
@@ -405,11 +409,16 @@ function PaymentNotice({ sub, onMessage }: { sub: MySubscription; onMessage: (m:
   async function send() {
     setBusy(true);
     try {
-      await subscriptionApi.paymentNotice({ reference: reference.trim() || undefined, message: message.trim() || undefined });
+      const res = await subscriptionApi.paymentNotice({ reference: reference.trim() || undefined, message: message.trim() || undefined });
       setOpen(false);
       setReference("");
       setMessage("");
-      onMessage({ ok: true, text: "Recibimos tu aviso y ya le llegó al equipo de NODO. Apenas confirmemos el pago se actualiza tu suscripción." });
+      if (res.data?.registered) {
+        invalidateSubscription();
+        onMessage({ ok: true, text: "Encontramos tu pago en Mercado Pago: quedó registrado y tu plan está activo." });
+      } else {
+        onMessage({ ok: true, text: "Recibimos tu aviso y ya le llegó al equipo de NODO. Apenas confirmemos el pago se actualiza tu suscripción." });
+      }
     } catch (err) {
       onMessage({ ok: false, text: errMsg(err, "No se pudo enviar el aviso") });
     } finally {
@@ -423,12 +432,12 @@ function PaymentNotice({ sub, onMessage }: { sub: MySubscription; onMessage: (m:
         <div>
           <h2 className="text-sm font-semibold text-white">Pagá tu plan</h2>
           <p className="mt-1 text-xs text-surface-400 max-w-[60ch]">
-            Pagá con Mercado Pago (tarjeta, débito o dinero en cuenta) y después tocá «Ya pagué» con el número de operación
-            para que lo registremos. Si preferís transferencia, escribinos por WhatsApp al {NODO_WHATSAPP_LABEL}.
+            Pagá con Mercado Pago (tarjeta, débito o dinero en cuenta): apenas se aprueba, el plan se activa solo. Si preferís
+            transferencia, escribinos por WhatsApp al {NODO_WHATSAPP_LABEL} y después tocá «Ya pagué» con el número de operación.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <MercadoPagoButton size="sm" onClick={() => setOpen(true)} />
+          <MercadoPagoButton size="sm" />
           <WhatsAppButton forPayment size="sm" label="Transferencia por WhatsApp" />
         {!open && (
           <button

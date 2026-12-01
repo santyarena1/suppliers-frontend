@@ -277,7 +277,7 @@ export const RETAILER_ONBOARDING_STEPS: OnboardingStep[] = [
   tour({
     id: "plan-payment",
     title: "Tu plan",
-    body: "En Plan y facturación ves tu plan y cuándo vence. Lo pagás con Mercado Pago y avisás con «Ya pagué», o coordinás una transferencia por WhatsApp.",
+    body: "En Plan y facturación ves tu plan y cuándo vence. Lo pagás con Mercado Pago y se activa solo, o coordinás una transferencia por WhatsApp.",
     href: "/suscripcion",
     spotlight: '[data-tour="plan-payment"]',
     roles: ["OWNER"],
