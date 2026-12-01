@@ -26,6 +26,21 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.35.5",
+    date: "2026-11-30",
+    title: "El recorrido deja el carrito limpio",
+    changes: [
+      {
+        kind: "fixed",
+        text: "Al terminar el recorrido guiado se borra de verdad el producto de prueba del carrito, también en las otras PCs y pestañas del local.",
+      },
+      {
+        kind: "fixed",
+        text: "Si reabrís el recorrido con «Qué hay de nuevo» abierto, se cierra y no tapa los pasos.",
+      },
+    ],
+  },
+  {
     version: "2.35.4",
     date: "2026-11-30",
     title: "Textos más claros en el alta y el recorrido",

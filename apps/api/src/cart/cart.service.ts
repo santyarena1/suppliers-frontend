@@ -10,7 +10,13 @@ import { attributeCartItems } from "./cart-attribution";
 import { orderedLines, removeOrderedFromCart } from "./cart-order-reconcile";
 
 /** Un mismo candado para todo lo que reescribe el carrito de un comercio. */
-const cartLockKey = (tenantId: string) => `orgcart:${tenantId}`;
+export const cartLockKey = (tenantId: string) => `orgcart:${tenantId}`;
+
+/** Renglones (o esquemas) del carrito del local sin los de esos distribuidores. */
+export function cartWithoutProviders(lines: unknown, providers: ReadonlySet<string>): unknown[] {
+  if (!Array.isArray(lines)) return [];
+  return lines.filter((line) => !providers.has(String((line as { provider?: unknown } | null)?.provider ?? "")));
+}
 
 /**
  * El carrito personal (`/cart/items`) quedó por compatibilidad.

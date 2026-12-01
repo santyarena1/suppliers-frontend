@@ -21,6 +21,7 @@ import { AuthService } from "../auth/auth.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { TenantContextService } from "../tenants/tenant-context.service";
 import { DEMO_DISTRIBUTORS, DEMO_PRODUCTS, DEMO_SEARCH_HINTS } from "./onboarding-demo";
+import { cartLockKey, cartWithoutProviders } from "../cart/cart.service";
 import { pickRealDemo, type RealDemo } from "./onboarding-demo-real";
 import * as argon2 from "argon2";
 import { generatePassword } from "../common/generate-password";
@@ -477,11 +478,33 @@ export class OnboardingService {
     // «Al terminar se van los datos de ejemplo»: también lo que quedó en el carrito
     // de los distribuidores de prueba (si no, el comercio arranca con un producto
     // de un distribuidor que ya no ve).
-    await this.prisma.cartItem.deleteMany({
-      where: { tenantId: tenant.tenantId, provider: { in: DEMO_DISTRIBUTORS.map((d) => d.providerKey) } },
-    });
+    await this.dropDemoFromCart(tenant.tenantId);
     const { token } = await this.auth.issueTokenForUserId(userId);
     return { token, onboarding: await this.status(userId) };
+  }
+
+  /**
+   * Saca del carrito del local (OrgCart, el que usa la app) lo de los distribuidores
+   * de prueba. Al cambiar la fila cambia su versión: una pestaña abierta con el
+   * carrito viejo no lo vuelve a subir, toma este.
+   */
+  private async dropDemoFromCart(tenantId: string) {
+    const demo = new Set<string>(DEMO_DISTRIBUTORS.map((d) => d.providerKey));
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${cartLockKey(tenantId)}))`;
+      const row = await tx.orgCart.findUnique({ where: { tenantId } });
+      if (!row) return;
+      const items = cartWithoutProviders(row.items, demo);
+      const schemes = cartWithoutProviders(row.schemes, demo);
+      const before = (Array.isArray(row.items) ? row.items.length : 0) + (Array.isArray(row.schemes) ? row.schemes.length : 0);
+      if (items.length + schemes.length === before) return;
+      await tx.orgCart.update({
+        where: { tenantId },
+        data: { items: items as Prisma.InputJsonValue, schemes: schemes as Prisma.InputJsonValue },
+      });
+    });
+    // Tabla vieja del carrito por usuario: por si quedó algo de antes.
+    await this.prisma.cartItem.deleteMany({ where: { tenantId, provider: { in: [...demo] } } });
   }
 
   async reopen(userId: string) {

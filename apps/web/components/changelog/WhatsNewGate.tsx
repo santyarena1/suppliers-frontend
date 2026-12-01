@@ -31,6 +31,8 @@ export default function WhatsNewGate() {
   useEffect(() => {
     // Quien hace el recorrido ve la app como está hoy: las novedades de esta versión
     // no le dicen nada (a un comercio nuevo le saltaban al terminar). Se dan por vistas.
+    // Si ya estaba abierto (entró a la versión nueva y después reabrió el recorrido), se cierra.
+    if (onboarding.active) setEntries([]);
     if (userId && !getImpersonator() && onboarding.active && readSeenVersion(userId) !== APP_VERSION) {
       markVersionSeen(userId);
       void announcementsApi.markSeen(serverKey).catch(() => undefined);
