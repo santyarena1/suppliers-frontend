@@ -169,7 +169,7 @@ export class AuthService {
     // Bloqueo por cuenta: frena la prueba de contraseñas aunque cambie la IP.
     if (isLocked(user.loginLockedUntil)) {
       throw new UnauthorizedException(
-        `Demasiados intentos fallidos. Probá de nuevo en ${minutesLeft(user.loginLockedUntil!)} minutos.`
+        `Demasiados intentos fallidos. Probá de nuevo en ${minutesLeft(user.loginLockedUntil!)} minutos, o entrá ya con «Olvidé mi contraseña» (te llega un código al mail).`
       );
     }
 

@@ -5,7 +5,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { commercialId, type TenantContext } from "../tenants/tenant-context.service";
 import { hasPermission } from "../tenants/tenant-roles";
 import { TenantVisibilityService } from "../tenants/tenant-visibility.service";
-import { brandMatchNames } from "./brand-names";
+import { brandFieldMatches, brandMatchNames } from "./brand-names";
 import {
   DEFAULT_STOCK_SETTINGS,
   groupSkusIntoItems,
@@ -18,7 +18,7 @@ import {
 
 /** Quién mira: define si ve unidades exactas y qué distribuidores resalta. */
 type Audience =
-  | { kind: "brand"; seesExact: boolean }
+  | { kind: "brand"; seesExact: boolean; hidden: Set<string> }
   | { kind: "client"; yourProviders: Set<string>; hidden: Set<string> }
   | { kind: "public"; hidden: Set<string> };
 
@@ -209,9 +209,20 @@ export class BrandItemsService {
     await this.ownItem(tenant, itemId);
     const exists = await this.prisma.providerSyncCache.findUnique({
       where: { provider_externalId: { provider: sku.provider, externalId: sku.externalId } },
-      select: { provider: true },
+      select: { provider: true, brand: true },
     });
     if (!exists) throw new NotFoundException("Ese código no está en el catálogo de ese distribuidor");
+    // Solo códigos de la marca: si no, cualquier marca veía el stock de cualquier producto.
+    const [names, override] = await Promise.all([
+      brandMatchNames(this.prisma, tenant.tenantId),
+      this.prisma.platformProductCatalogOverride.findUnique({
+        where: { provider_externalId: { provider: sku.provider, externalId: sku.externalId } },
+        select: { displayBrand: true },
+      }),
+    ]);
+    if (!brandFieldMatches(override?.displayBrand ?? exists.brand, names)) {
+      throw new BadRequestException("Ese código no es de tu marca");
+    }
     await this.prisma.brandItemLink.upsert({
       where: { brandItemId_provider_externalId: { brandItemId: itemId, provider: sku.provider, externalId: sku.externalId } },
       create: { brandItemId: itemId, provider: sku.provider, externalId: sku.externalId },
@@ -238,7 +249,9 @@ export class BrandItemsService {
   async brandView(tenant: TenantContext) {
     this.assertBrand(tenant);
     const settings = await this.settingsFor(tenant.tenantId);
-    const items = await this.availability(tenant.tenantId, settings, { kind: "brand", seesExact: settings.brandSeesExact }, true);
+    // Los distribuidores que la plataforma ocultó tampoco los ve la marca.
+    const hidden = await this.visibility.platformHiddenFor(tenant.tenantId, tenant.userId);
+    const items = await this.availability(tenant.tenantId, settings, { kind: "brand", seesExact: settings.brandSeesExact, hidden }, true);
     return { settings, canWrite: hasPermission(tenant, "brand.manage"), items };
   }
 
@@ -311,7 +324,7 @@ export class BrandItemsService {
     const now = new Date();
 
     return items.map((item) => {
-      const links = audience.kind === "brand" ? item.links : item.links.filter((link) => !audience.hidden.has(link.provider));
+      const links = item.links.filter((link) => !audience.hidden.has(link.provider));
       const distributors = links.map((link): AvailabilityDistributor => {
         const found = stock.get(key(link.provider, link.externalId));
         const status = semaphoreStatus({

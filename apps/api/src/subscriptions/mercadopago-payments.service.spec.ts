@@ -139,3 +139,20 @@ describe("controles del pago", () => {
     expect(classifyMpPayment(base).kind).toBe("register");
   });
 });
+
+describe("firma del aviso de Mercado Pago", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createHmac } = require("node:crypto") as typeof import("node:crypto");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { mpSignatureValid } = require("./mercadopago-webhook.controller") as typeof import("./mercadopago-webhook.controller");
+  const secret = "clave-de-prueba";
+  const ts = String(Math.floor(Date.now() / 1000));
+  const v1 = createHmac("sha256", secret).update(`id:123;request-id:req-1;ts:${ts};`).digest("hex");
+
+  it("acepta la firma correcta y rechaza la cambiada, la vieja o la que falta", () => {
+    expect(mpSignatureValid({ secret, signature: `ts=${ts},v1=${v1}`, requestId: "req-1", dataId: "123" })).toBe(true);
+    expect(mpSignatureValid({ secret, signature: `ts=${ts},v1=${v1}`, requestId: "req-1", dataId: "124" })).toBe(false);
+    expect(mpSignatureValid({ secret, signature: `ts=${ts},v1=${v1}`, requestId: "req-1", dataId: "123", nowMs: Date.now() + 3_600_000 })).toBe(false);
+    expect(mpSignatureValid({ secret, signature: undefined, requestId: "req-1", dataId: "123" })).toBe(false);
+  });
+});

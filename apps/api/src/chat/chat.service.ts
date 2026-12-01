@@ -353,9 +353,14 @@ export class ChatService {
     const row = await this.prisma.chatMessage.findUnique({ where: { id: messageId } });
     if (!row || row.deletedAt) throw new NotFoundException("Mensaje no encontrado");
     const thread = await this.requireThread(tenant, row.threadId);
-    const ownOrg = row.authorUserId === tenant.userId;
+    const mine = row.authorUserId === tenant.userId;
     const admin = tenant.tenantRole === "OWNER" || tenant.tenantRole === "ADMIN";
-    if (!ownOrg && !admin) throw new ForbiddenException("No podés borrar ese mensaje");
+    // El dueño o admin borra mensajes de su propia organización, nunca los de la otra.
+    const authorInMyOrg =
+      !mine && admin && row.authorUserId
+        ? (await this.prisma.tenantMembership.count({ where: { userId: row.authorUserId, tenantId: tenant.tenantId, active: true } })) > 0
+        : false;
+    if (!mine && !authorInMyOrg) throw new ForbiddenException("No podés borrar ese mensaje");
     const updated = await this.prisma.chatMessage.update({
       where: { id: messageId },
       data: { deletedAt: new Date(), body: "", payload: Prisma.JsonNull },
