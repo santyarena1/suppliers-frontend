@@ -9,6 +9,7 @@ import type { NormalizedProduct } from "../providers/types";
 import { PrismaService } from "../prisma/prisma.service";
 import type { TenantContext } from "../tenants/tenant-context.service";
 import { RETAIL_FRESH_MS } from "../retail/retail-search.service";
+import { assertPermission, hasPermission } from "../tenants/tenant-roles";
 
 /** IVA con el que se separa el neto del precio publicado (los locales publican con IVA). */
 const MAX_DISCOUNT = 90;
@@ -84,6 +85,7 @@ export class RetailSupplierService {
 
   /** El comercio suma el local como proveedor: lo crea si hace falta, copia el catálogo y lo materializa. */
   async connect(tenant: TenantContext, retailStoreId: string) {
+    assertPermission(tenant, "providers.manage");
     const store = await this.prisma.retailStore.findFirst({ where: { id: retailStoreId, active: true }, select: { id: true, name: true } });
     if (!store) throw new NotFoundException("Ese local ya no está disponible");
     const supplier = await this.ensureSupplier(store);
@@ -111,6 +113,7 @@ export class RetailSupplierService {
 
   /** Deja de verlo como proveedor (el historial queda). */
   async disconnect(tenant: TenantContext, retailStoreId: string) {
+    assertPermission(tenant, "providers.manage");
     const supplier = await this.prisma.retailSupplier.findUnique({
       where: { retailStoreId },
       select: { supplierTenantId: true, supplierTenant: { select: { providerKey: true } } },
@@ -173,6 +176,8 @@ export class RetailSupplierService {
 
   /** Reemplaza el descuento general y todas las reglas por categoría y marca. */
   async setDiscounts(tenant: TenantContext, provider: string, general: number | null, rules: DiscountRuleInput[]) {
+    // Los descuentos cambian todos los costos de ese proveedor: es de quien maneja precios o proveedores.
+    if (!hasPermission(tenant, "pricing.manage")) assertPermission(tenant, "providers.manage");
     const link = await this.requireListLink(tenant, provider);
     const clean = new Map<string, { kind: "CATEGORY" | "BRAND"; key: string; label: string; percent: number }>();
     for (const r of rules) {

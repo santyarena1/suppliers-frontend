@@ -45,6 +45,8 @@ const TENANT_INCLUDE = {
 
 /** Alfabeto sin caracteres ambiguos: el código se dicta o se tipea a mano. */
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/** Roles que solo el dueño puede dar, cambiar, quitar o resetear (un ADMIN no toma la cuenta de otro). */
+const PRIVILEGED_ROLES: ReadonlySet<string> = new Set(["OWNER", "ADMIN"]);
 
 function generateAccessCode(): string {
   const bytes = randomBytes(12);
@@ -354,8 +356,17 @@ export class TenantsService {
     if (tenant.tenantType !== "RETAILER") {
       throw new ForbiddenException("Solo un comercio se conecta por lista");
     }
+    assertPermission(tenant, "providers.manage");
     const clientTenantId = commercialId(tenant);
     const supplier = await this.assertTenantExists(supplierTenantId);
+    // Por id llega cualquier organización: solo distribuidores activos, nunca la tienda privada de un local.
+    const target = await this.prisma.tenant.findUnique({
+      where: { id: supplier.id },
+      select: { active: true, type: true, storefrontOf: { select: { id: true } } },
+    });
+    if (!target || !target.active || target.type !== "DISTRIBUTOR" || target.storefrontOf) {
+      throw new NotFoundException("Proveedor no encontrado");
+    }
     if (supplier.id === clientTenantId) throw new BadRequestException("Una organización no puede vincularse consigo misma");
     const linkError = tenantLinkRejection(tenant.tenantType, supplier.type);
     if (linkError) throw new BadRequestException(linkError);
@@ -784,8 +795,8 @@ export class TenantsService {
   async createOwnMember(tenant: TenantContext, dto: CreateOwnMemberDto) {
     this.assertCanManageTeam(tenant);
     this.assertRoleAllowed(tenant.tenantType, dto.role);
-    if (tenant.tenantRole !== "OWNER" && dto.role === "OWNER") {
-      throw new BadRequestException("Solo el dueño puede agregar a otro dueño");
+    if (tenant.tenantRole !== "OWNER" && PRIVILEGED_ROLES.has(dto.role)) {
+      throw new ForbiddenException("Solo el dueño puede sumar a alguien como dueño o administrador");
     }
     const generated = dto.password ? null : generatePassword();
     const membership = await this.createMemberUser(tenant.tenantId, {
@@ -805,8 +816,8 @@ export class TenantsService {
   async updateOwnMember(tenant: TenantContext, membershipId: string, dto: UpdateMembershipDto) {
     this.assertCanManageTeam(tenant);
     const membership = await this.assertMembershipInTenant(membershipId, tenant.tenantId);
-    if (tenant.tenantRole !== "OWNER" && (membership.role === "OWNER" || dto.role === "OWNER")) {
-      throw new BadRequestException("Solo el dueño puede cambiar el rol de otro dueño");
+    if (tenant.tenantRole !== "OWNER" && (PRIVILEGED_ROLES.has(membership.role) || (dto.role != null && PRIVILEGED_ROLES.has(dto.role)))) {
+      throw new ForbiddenException("Solo el dueño puede cambiar a un dueño o administrador, o dar esos roles");
     }
     const updated = await this.updateMember(membershipId, dto);
     return this.serializeMember(updated);
@@ -815,8 +826,8 @@ export class TenantsService {
   async removeOwnMember(tenant: TenantContext, membershipId: string) {
     this.assertCanManageTeam(tenant);
     const membership = await this.assertMembershipInTenant(membershipId, tenant.tenantId);
-    if (tenant.tenantRole !== "OWNER" && membership.role === "OWNER") {
-      throw new BadRequestException("Solo el dueño puede quitar a otro dueño");
+    if (tenant.tenantRole !== "OWNER" && PRIVILEGED_ROLES.has(membership.role)) {
+      throw new ForbiddenException("Solo el dueño puede quitar a un dueño o administrador");
     }
     if (membership.userId === tenant.userId) {
       throw new BadRequestException("No podés quitarte a vos mismo");
@@ -827,8 +838,17 @@ export class TenantsService {
   async resetOwnMemberPassword(tenant: TenantContext, membershipId: string, requireSetup = true) {
     this.assertCanManageTeam(tenant);
     const membership = await this.assertMembershipInTenant(membershipId, tenant.tenantId);
-    if (tenant.tenantRole !== "OWNER" && membership.role === "OWNER") {
-      throw new BadRequestException("Solo el dueño puede resetear la clave de otro dueño");
+    if (tenant.tenantRole !== "OWNER" && PRIVILEGED_ROLES.has(membership.role)) {
+      throw new ForbiddenException("Solo el dueño puede resetear la clave de un dueño o administrador");
+    }
+    // La cuenta es de la persona, no del comercio: si es administrador de NODO o
+    // también está en otro comercio, la clave no se toca desde acá (que use «Olvidé mi contraseña»).
+    const target = await this.prisma.user.findUnique({ where: { id: membership.userId }, select: { role: true } });
+    const elsewhere = await this.prisma.tenantMembership.count({
+      where: { userId: membership.userId, active: true, tenantId: { not: tenant.tenantId } },
+    });
+    if (target?.role === "ROLE_ADMIN" || elsewhere > 0) {
+      throw new ForbiddenException("Esta persona también usa NODO en otro lado: que recupere su clave con «Olvidé mi contraseña».");
     }
     const password = generatePassword();
     await this.prisma.user.update({

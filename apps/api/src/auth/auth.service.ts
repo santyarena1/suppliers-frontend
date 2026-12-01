@@ -13,6 +13,7 @@ import { JwtService } from "@nestjs/jwt";
 import * as argon2 from "argon2";
 import type { JwtPayload, UserRole } from "@nodo/shared";
 import { PrismaService } from "../prisma/prisma.service";
+import { Prisma } from "@prisma/client";
 import { MailService } from "../mail/mail.service";
 import { InboxService } from "../inbox/inbox.service";
 import { TenantContextService } from "../tenants/tenant-context.service";
@@ -37,6 +38,8 @@ import {
  * trabajo: dura poco para que un token olvidado en un equipo deje de servir solo.
  */
 const IMPERSONATION_EXPIRES_IN = "1h";
+/** Tope total de una sesión «entrar como», aunque se renueve cada hora. */
+const IMPERSONATION_MAX_HOURS = 4;
 
 @Injectable()
 export class AuthService {
@@ -318,11 +321,19 @@ export class AuthService {
       if (user.googleId && user.googleId !== profile.googleId) {
         throw new ConflictException("El email ya está registrado");
       }
-      const data: { googleId?: string; emailVerifiedAt?: Date } = {};
+      const data: Prisma.UserUpdateInput = {};
       if (!user.googleId) data.googleId = profile.googleId;
-      if (!user.emailVerifiedAt) data.emailVerifiedAt = new Date();
+      if (!user.emailVerifiedAt) {
+        // Cuenta con ese mail que nunca se confirmó: la contraseña la puso quien la
+        // registró, que pudo no ser el dueño del mail. Google prueba que el mail es
+        // de esta persona: la contraseña ajena se borra y se cierran las sesiones.
+        data.emailVerifiedAt = new Date();
+        data.passwordHash = null;
+        data.sessionVersion = { increment: 1 };
+      }
       if (Object.keys(data).length) {
         user = await this.prisma.user.update({ where: { id: user.id }, data });
+        forgetSession(user.id);
       }
     } else {
       const username = await this.uniqueUsername(this.usernameFromEmail(email));
@@ -383,10 +394,23 @@ export class AuthService {
     if (!user) throw new UnauthorizedException("Usuario no encontrado");
     this.assertAccountUsable(user);
 
+    if (session.impersonatedBy) {
+      // «Entrar como» no se estira para siempre: tope de horas desde que empezó, y
+      // quien entró tiene que seguir siendo administrador de NODO.
+      const started = session.impersonationStartedAt ?? 0;
+      if (!started || Date.now() / 1000 - started > IMPERSONATION_MAX_HOURS * 3600) {
+        throw new UnauthorizedException("La sesión como otro usuario venció: volvé a entrar desde Administración");
+      }
+      const admin = await this.prisma.user.findUnique({ where: { id: session.impersonatedBy }, select: { role: true, active: true } });
+      if (!admin || admin.role !== "ROLE_ADMIN" || !admin.active) {
+        throw new UnauthorizedException("Ya no podés entrar como otro usuario");
+      }
+    }
     const extra: Partial<JwtPayload> = session.impersonatedBy
       ? {
           impersonatedBy: session.impersonatedBy,
           impersonatedByUsername: session.impersonatedByUsername,
+          impersonationStartedAt: session.impersonationStartedAt,
         }
       : {};
     const payload = await this.payloadFor(user, extra);
@@ -463,6 +487,7 @@ export class AuthService {
     const payload = await this.payloadFor(target, {
       impersonatedBy: admin.userId,
       impersonatedByUsername: admin.sub,
+      impersonationStartedAt: Math.floor(Date.now() / 1000),
     });
 
     const token = await this.jwt.signAsync(payload, { expiresIn: IMPERSONATION_EXPIRES_IN });

@@ -123,3 +123,19 @@ describe("registro del pago", () => {
     expect(mocked.get).not.toHaveBeenCalled();
   });
 });
+
+describe("controles del pago", () => {
+  const base = {
+    id: 1,
+    status: "approved",
+    external_reference: "nodo-sub:t1",
+    transaction_amount: 90200,
+    currency_id: "ARS",
+    metadata: { amount_usd: 55, rate: 1640 },
+  };
+  it("en otra moneda o por menos de lo cobrado no activa", () => {
+    expect(classifyMpPayment({ ...base, currency_id: "USD" }).kind).toBe("ignore");
+    expect(classifyMpPayment({ ...base, transaction_amount: 1000 }).kind).toBe("ignore");
+    expect(classifyMpPayment(base).kind).toBe("register");
+  });
+});

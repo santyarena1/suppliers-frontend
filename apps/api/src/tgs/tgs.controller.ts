@@ -30,6 +30,8 @@ import {
 import { TgsKeysService } from "./tgs.keys";
 import { TgsService } from "./tgs.service";
 import { assertJsonObject } from "./tgs.write";
+import { CostSensitive } from "../pricing/cost-visibility";
+import { assertPermission } from "../tenants/tenant-roles";
 
 @UseGuards(AuthGuard("jwt"), TenantGuard)
 @Controller("tgs")
@@ -59,6 +61,8 @@ export class TgsController {
     @Body() dto: TgsSaveKeysDto
   ): Promise<TgsKeysStatus> {
     await this.access.assertAllowed(tenant);
+    // Las claves de AcuStock (y a qué servidor apuntan) son de quien maneja integraciones, no de un vendedor.
+    assertPermission(tenant, "integrations.manage");
     const status = await this.keys.save(tenant.tenantId, user.userId, dto);
     return this.withVerify(status);
   }
@@ -66,6 +70,7 @@ export class TgsController {
   @Delete("keys")
   async clearKeys(@CurrentTenant() tenant: TenantContext): Promise<TgsKeysStatus> {
     await this.access.assertAllowed(tenant);
+    assertPermission(tenant, "integrations.manage");
     return this.keys.clear(tenant.tenantId);
   }
 
@@ -147,23 +152,27 @@ export class TgsController {
     return this.write<TgsVenta>(tenant, "patch", `/ventas/${encodeURIComponent(id)}`, body);
   }
 
+  @CostSensitive()
   @Get("compras")
   async compras(@CurrentTenant() tenant: TenantContext, @Query() query: TgsComprasQueryDto) {
     await this.access.assertAllowed(tenant);
     return this.tgs.list<TgsCompra>("/compras", { ...query });
   }
 
+  @CostSensitive()
   @Get("compras/:id")
   async compra(@CurrentTenant() tenant: TenantContext, @Param("id") id: string) {
     await this.access.assertAllowed(tenant);
     return this.tgs.detail<TgsCompra>(`/compras/${encodeURIComponent(id)}`);
   }
 
+  @CostSensitive()
   @Post("compras")
   createCompra(@CurrentTenant() tenant: TenantContext, @Body() body: unknown) {
     return this.write<TgsCompra>(tenant, "post", "/compras", body);
   }
 
+  @CostSensitive()
   @Patch("compras/:id")
   patchCompra(@CurrentTenant() tenant: TenantContext, @Param("id") id: string, @Body() body: unknown) {
     return this.write<TgsCompra>(tenant, "patch", `/compras/${encodeURIComponent(id)}`, body);
@@ -179,6 +188,7 @@ export class TgsController {
     return this.tgs.detailWithMeta<TgsCuentaCorriente>(`/ctacte/clientes/${encodeURIComponent(id)}`, { ...query });
   }
 
+  @CostSensitive()
   @Get("ctacte/proveedores/:id")
   async ctacteProveedor(
     @CurrentTenant() tenant: TenantContext,
@@ -194,6 +204,7 @@ export class TgsController {
     return this.write<TgsCuentaCorriente>(tenant, "post", `/ctacte/clientes/${encodeURIComponent(id)}`, body);
   }
 
+  @CostSensitive()
   @Post("ctacte/proveedores/:id")
   postCtaProveedor(@CurrentTenant() tenant: TenantContext, @Param("id") id: string, @Body() body: unknown) {
     return this.write<TgsCuentaCorriente>(tenant, "post", `/ctacte/proveedores/${encodeURIComponent(id)}`, body);

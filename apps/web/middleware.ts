@@ -22,7 +22,7 @@ const LANDING_REDIRECTS: Record<string, string> = {
 /** El dominio de NODO. Los anteriores redirigen acá con la misma ruta. */
 const CANONICAL_HOST = "nodohub.app";
 const LEGACY_HOSTS = new Set(["suppliers-frontend.vercel.app", "www.nodohub.app"]);
-const PUBLIC_PREFIXES = ["/_next", "/api", "/img-proxy", "/banners", "/favicon", "/static", "/icon", "/logo-", "/apple-icon", "/m", "/n", "/og/"];
+const PUBLIC_PREFIXES = ["/_next", "/api", "/img-proxy", "/banners", "/favicon", "/static", "/icon", "/logo-", "/apple-icon", "/m/", "/n/", "/og/"];
 /**
  * Lectores de vista previa de links (WhatsApp, redes, chats). Entran sin
  * sesión: en las páginas que se comparten (invitación a una tienda) tienen que

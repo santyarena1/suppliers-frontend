@@ -74,6 +74,9 @@ export class MercadoPagoCheckoutService {
           statement_descriptor: "NODO",
           back_urls: { success: `${web}/suscripcion?mp=ok`, pending: `${web}/suscripcion?mp=pendiente`, failure: `${web}/suscripcion?mp=error` },
           auto_return: "approved",
+          // El monto es al dólar de hoy: el link vence en 2 días (uno viejo no se paga a otro dólar).
+          expires: true,
+          expiration_date_to: new Date(Date.now() + 2 * 24 * 60 * 60_000).toISOString(),
         },
         { headers: { Authorization: `Bearer ${token}` }, timeout: 15_000 }
       );

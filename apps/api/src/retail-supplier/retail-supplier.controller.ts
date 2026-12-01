@@ -5,6 +5,7 @@ import type { TenantContext } from "../tenants/tenant-context.service";
 import { TenantGuard } from "../tenants/tenant.guard";
 import { CartLinkDto, SetDiscountsDto } from "./retail-supplier.dto";
 import { RetailSupplierService } from "./retail-supplier.service";
+import { CostSensitive } from "../pricing/cost-visibility";
 
 /** Locales de venta como proveedores, y descuentos sobre proveedores por lista. */
 @UseGuards(AuthGuard("jwt"), TenantGuard)
@@ -32,11 +33,14 @@ export class RetailSupplierController {
     return this.service.cartLink(tenant, provider, dto.items);
   }
 
+  // Los descuentos dicen cuánto paga el comercio: el modo vendedor no los ve.
+  @CostSensitive()
   @Get("list-discounts/:provider")
   discounts(@CurrentTenant() tenant: TenantContext, @Param("provider") provider: string) {
     return this.service.getDiscounts(tenant, provider);
   }
 
+  @CostSensitive()
   @Put("list-discounts/:provider")
   setDiscounts(@CurrentTenant() tenant: TenantContext, @Param("provider") provider: string, @Body() dto: SetDiscountsDto) {
     return this.service.setDiscounts(tenant, provider, dto.general ?? null, dto.rules);

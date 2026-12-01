@@ -44,6 +44,7 @@ export class BrandResourcesService {
     this.assertBrand(tenant);
     if (!this.canWrite(tenant)) throw new ForbiddenException("No podés cargar archivos");
     this.validate(dto);
+    await this.assertOwnFile(tenant, dto.fileUrl);
     const row = await this.prisma.brandResource.create({
       data: {
         tenantId: tenant.tenantId,
@@ -75,6 +76,24 @@ export class BrandResourcesService {
   }
 
   /**
+   * Un archivo de NODO (`/assets/<id>`) solo se puede usar como material si es de
+   * esta marca o lo acaba de subir esta persona. Si no, cualquiera con el id de una
+   * foto o un adjunto ajeno se lo apropiaba (lo hacía privado o sacaba links firmados).
+   */
+  private async assertOwnFile(tenant: TenantContext, fileUrl?: string | null) {
+    const assetId = assetIdFromUrl(fileUrl?.split("?")[0].trim() ?? null);
+    if (!assetId) return;
+    const asset = await this.prisma.storedAsset.findUnique({
+      where: { id: assetId },
+      select: { ownerTenantId: true, uploadedByUserId: true },
+    });
+    const mine =
+      asset != null &&
+      (asset.ownerTenantId === tenant.tenantId || (asset.ownerTenantId == null && asset.uploadedByUserId === tenant.userId));
+    if (!mine) throw new BadRequestException("Ese archivo no es tuyo: subilo de nuevo desde acá.");
+  }
+
+  /**
    * "Solo vinculados" vale también para el archivo: deja de servirse sin link
    * firmado. Solo toca archivos sin dueño (recién subidos) o de esta marca.
    */
@@ -82,7 +101,7 @@ export class BrandResourcesService {
     const assetId = assetIdFromUrl(fileUrl);
     if (!assetId) return;
     await this.prisma.storedAsset.updateMany({
-      where: { id: assetId, OR: [{ ownerTenantId: null }, { ownerTenantId: tenantId }] },
+      where: { id: assetId, OR: [{ ownerTenantId: tenantId }, { ownerTenantId: null, uploadedByUserId: { not: null } }] },
       data: { isPrivate: !isPublic, ownerTenantId: tenantId },
     });
   }

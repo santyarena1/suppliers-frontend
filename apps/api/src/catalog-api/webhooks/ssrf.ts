@@ -1,6 +1,7 @@
 import { lookup as dnsLookup, type LookupAddress } from "dns";
 import { isIP, type LookupFunction } from "net";
 import { isServerRuntime } from "../core/runtime";
+import { isBlockedIp as blocked } from "./ip-blocklist";
 
 /**
  * Protección contra SSRF en los webhooks: el comercio elige la URL, así que no
@@ -13,35 +14,9 @@ import { isServerRuntime } from "../core/runtime";
 
 export class UnsafeWebhookUrlError extends Error {}
 
-function ipv4Blocked(ip: string): boolean {
-  const [a, b] = ip.split(".").map(Number);
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) || // CGNAT
-    (a === 169 && b === 254) || // link-local / metadata
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 192 && b === 0) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224 // multicast y reservadas
-  );
-}
-
-function ipv6Blocked(ip: string): boolean {
-  const v = ip.toLowerCase().split("%")[0];
-  if (v === "::" || v === "::1") return true;
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
-  if (mapped) return ipv4Blocked(mapped[1]);
-  return /^(fc|fd)/.test(v) || /^fe[89ab]/.test(v) || /^ff/.test(v);
-}
-
+/** IPv4 e IPv6 en todas sus formas (ver ip-blocklist.ts). */
 export function isBlockedIp(ip: string): boolean {
-  const version = isIP(ip);
-  if (version === 4) return ipv4Blocked(ip);
-  if (version === 6) return ipv6Blocked(ip);
-  return true;
+  return blocked(ip);
 }
 
 const isProduction = () => isServerRuntime();

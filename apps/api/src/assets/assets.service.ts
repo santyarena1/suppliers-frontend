@@ -43,11 +43,15 @@ const UUID_RE =
 export class AssetsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async saveImage(file: {
-    filename: string;
-    mimetype: string;
-    buffer: Buffer;
-  }): Promise<{ url: string }> {
+  async saveImage(
+    file: {
+      filename: string;
+      mimetype: string;
+      buffer: Buffer;
+    },
+    /** Quién lo sube: solo esa persona puede después tomarlo como material de su marca. */
+    uploadedByUserId?: string | null
+  ): Promise<{ url: string }> {
     const mime = (file.mimetype || "").toLowerCase();
     if (!ALLOWED_MIME.has(mime)) {
       throw new BadRequestException(
@@ -70,6 +74,7 @@ export class AssetsService {
         filename: originalName,
         byteSize: file.buffer.length,
         data: file.buffer,
+        uploadedByUserId: uploadedByUserId ?? null,
       },
       select: { id: true },
     });
@@ -84,7 +89,8 @@ export class AssetsService {
       buffer: Buffer;
     },
     /** Adjunto del chat: privado y de esta organización. Sin esto, es público (materiales de marca). */
-    privateFor?: string
+    privateFor?: string,
+    uploadedByUserId?: string | null
   ): Promise<{ url: string; filename: string; mimeType: string; byteSize: number; kind: "IMAGE" | "FILE" }> {
     const mime = (file.mimetype || "").toLowerCase();
     if (!CHAT_MIME.has(mime)) {
@@ -104,6 +110,7 @@ export class AssetsService {
         filename: originalName,
         byteSize: file.buffer.length,
         data: file.buffer,
+        uploadedByUserId: uploadedByUserId ?? null,
         ...(privateFor ? { isPrivate: true, ownerTenantId: privateFor } : {}),
       },
       select: { id: true },

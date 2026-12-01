@@ -44,6 +44,14 @@ export function classifyMpPayment(payment: MpPayment): MpPaymentAction {
   if (status === "approved") {
     // MP devuelve la metadata con las claves en snake_case.
     const meta = payment.metadata ?? {};
+    // Lo cobrado tiene que ser lo que armó NODO: pesos y, si se sabe, el importe del cobro.
+    if ((payment.currency_id || "ARS").toUpperCase() !== "ARS") return { kind: "ignore", paymentId, reason: "moneda distinta de pesos" };
+    const usd = positive(meta.amount_usd);
+    const rate = positive(meta.rate);
+    const paid = positive(payment.transaction_amount);
+    if (usd != null && rate != null && (paid == null || paid + 1 < Math.ceil(usd * rate))) {
+      return { kind: "ignore", paymentId, reason: "importe menor al del cobro" };
+    }
     const paidAt = payment.date_approved ? new Date(payment.date_approved) : new Date();
     return {
       kind: "register",

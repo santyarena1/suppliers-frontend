@@ -957,6 +957,8 @@ model StoredAsset {
   ownerTenantId String?
   /// Para qué se subió: "storefront" = fotos de una tienda (se cuentan y se limpian).
   purpose       String?
+  /// Usuario que lo subió: solo él (o su organización, si ya es dueña) puede usarlo como material.
+  uploadedByUserId String?
   createdAt     DateTime @default(now())
 
   @@index([ownerTenantId, purpose])

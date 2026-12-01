@@ -149,7 +149,9 @@ export class AdminService {
       where: { userId, active: true, tenant: { type: "BRAND" } },
     });
     const role: UserRole = brandMemberships > 0 ? "ROLE_BRAND" : "ROLE_USER";
-    const user = await this.prisma.user.update({ where: { id: userId }, data: { role } });
+    // El rol viaja en el token: sin esto seguía siendo superadmin hasta que venciera (12 h).
+    const user = await this.prisma.user.update({ where: { id: userId }, data: { role, sessionVersion: { increment: 1 } } });
+    forgetSession(userId);
     return { id: user.id, role: user.role };
   }
 

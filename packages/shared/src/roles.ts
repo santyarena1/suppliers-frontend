@@ -37,4 +37,6 @@ export interface JwtPayload {
    */
   impersonatedBy?: string;
   impersonatedByUsername?: string;
+  /** Cuándo empezó el "entrar como" (segundos epoch): la sesión no se renueva más allá de un tope. */
+  impersonationStartedAt?: number;
 }

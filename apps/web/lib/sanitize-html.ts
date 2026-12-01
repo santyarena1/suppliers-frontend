@@ -43,3 +43,20 @@ export function sanitizeBrandDocument(html: string): string {
     ALLOW_UNKNOWN_PROTOCOLS: false,
   });
 }
+
+/**
+ * Segunda pasada, después de reescribir el HTML de la marca (huecos con llaves → <slot>,
+ * estilos): cualquier reemplazo por texto puede rearmar etiquetas, así que lo que
+ * llega al navegador se vuelve a limpiar. Acá sí se permite <slot name>.
+ */
+export function sanitizeBrandCompiled(html: string): string {
+  if (typeof window === "undefined" || !html) return "";
+  ensureHooks();
+  return DOMPurify.sanitize(html, {
+    FORBID_TAGS,
+    ADD_TAGS: ["style", "slot"],
+    ADD_ATTR: ["name"],
+    FORCE_BODY: true,
+    ALLOW_UNKNOWN_PROTOCOLS: false,
+  });
+}

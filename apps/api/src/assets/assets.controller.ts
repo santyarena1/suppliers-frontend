@@ -10,10 +10,15 @@ import {
   Res,
   StreamableFile,
 } from "@nestjs/common";
-import { SkipThrottle } from "@nestjs/throttler";
+import { SkipThrottle, Throttle } from "@nestjs/throttler";
+
+/** Subidas: 30 por minuto por IP (el tope general de 100 dejaba llenar la base con 500 MB por minuto). */
+const UPLOAD_LIMIT = { default: { limit: 30, ttl: 60_000 } };
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { verifyAssetSignature } from "./asset-signing";
 import { Public } from "../common/decorators/public.decorator";
+import { CurrentUser } from "../common/decorators/current-user.decorator";
+import type { JwtPayload } from "@nodo/shared";
 import { AssetsService } from "./assets.service";
 
 @Controller("assets")
@@ -21,33 +26,42 @@ export class AssetsController {
   constructor(private readonly assetsService: AssetsService) {}
 
   /** Sube una imagen y devuelve el path estable `/assets/<id>` (bytes en Postgres). */
+  @Throttle(UPLOAD_LIMIT)
   @Post("upload")
-  async upload(@Req() req: FastifyRequest) {
+  async upload(@Req() req: FastifyRequest, @CurrentUser() user: JwtPayload) {
     const file = await req.file();
     if (!file) {
       throw new BadRequestException("No se recibió ningún archivo");
     }
     const buffer = await file.toBuffer();
-    return this.assetsService.saveImage({
-      filename: file.filename,
-      mimetype: file.mimetype,
-      buffer,
-    });
+    return this.assetsService.saveImage(
+      {
+        filename: file.filename,
+        mimetype: file.mimetype,
+        buffer,
+      },
+      user?.userId
+    );
   }
 
   /** PDF / Excel / imagen para materiales de marca. */
+  @Throttle(UPLOAD_LIMIT)
   @Post("upload-file")
-  async uploadFile(@Req() req: FastifyRequest) {
+  async uploadFile(@Req() req: FastifyRequest, @CurrentUser() user: JwtPayload) {
     const file = await req.file();
     if (!file) {
       throw new BadRequestException("No se recibió ningún archivo");
     }
     const buffer = await file.toBuffer();
-    return this.assetsService.saveChatFile({
-      filename: file.filename,
-      mimetype: file.mimetype,
-      buffer,
-    });
+    return this.assetsService.saveChatFile(
+      {
+        filename: file.filename,
+        mimetype: file.mimetype,
+        buffer,
+      },
+      undefined,
+      user?.userId
+    );
   }
 
   /**

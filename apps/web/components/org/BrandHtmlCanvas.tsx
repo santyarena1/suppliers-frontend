@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { sanitizeBrandDocument } from "@/lib/sanitize-html";
+import { sanitizeBrandCompiled, sanitizeBrandDocument } from "@/lib/sanitize-html";
 import { inferBrandHubTarget, rewriteCssForBrandHost, scrollToBrandSection, appendMissingLandingSlots } from "@/lib/brand-html-nav";
 
 const HOST_CSS = `:host{all:initial;display:block;position:relative;isolation:isolate;overflow:visible;width:100%;min-height:0;height:auto;color-scheme:light;background:#fff;color:#111;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.45;}*,*::before,*::after{box-sizing:border-box;}img,video,svg{max-width:100%;height:auto;}a{color:inherit;cursor:pointer;}button{cursor:pointer;font:inherit;}::slotted(.brand-html-slot){display:block;color-scheme:dark;}.nodo-landing-modules{background:#0b1220;color:#f8fafc;padding:28px 16px 64px;}.nodo-landing-modules>section{display:block;max-width:72rem;margin:0 auto 3.5rem;}`;
@@ -38,8 +38,9 @@ export default function BrandHtmlCanvas({
   minHeight?: number;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const compiled = appendMissingLandingSlots(
-    rewriteInlineStyles(rewriteStyleTags(compileSlots(sanitizeBrandDocument(html ?? ""))))
+  // Los reemplazos por texto (huecos, estilos) van después de limpiar: se vuelve a limpiar al final.
+  const compiled = sanitizeBrandCompiled(
+    appendMissingLandingSlots(rewriteInlineStyles(rewriteStyleTags(compileSlots(sanitizeBrandDocument(html ?? "")))))
   );
 
   useEffect(() => {

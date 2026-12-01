@@ -109,17 +109,30 @@ describe("AuthService.refresh", () => {
   });
 
   it("mantiene la suplantación y el TTL corto", async () => {
-    const { service, jwt } = makeService({ user: dbUser });
+    const { service, jwt } = makeService({ users: [dbUser, { id: "admin-1", role: "ROLE_ADMIN", active: true }] });
     await service.refresh({
       ...session,
       impersonatedBy: "admin-1",
       impersonatedByUsername: "admin",
+      impersonationStartedAt: Math.floor(Date.now() / 1000) - 600,
     });
     expect(jwt.signAsync.mock.calls[0][0]).toMatchObject({
       impersonatedBy: "admin-1",
       impersonatedByUsername: "admin",
     });
     expect(jwt.signAsync.mock.calls[0][1]).toEqual({ expiresIn: "1h" });
+  });
+
+  it("la suplantación no se renueva pasado el tope, ni si quien entró dejó de ser admin", async () => {
+    const old = { ...session, impersonatedBy: "admin-1", impersonatedByUsername: "admin" };
+    const vencida = makeService({ users: [dbUser, { id: "admin-1", role: "ROLE_ADMIN", active: true }] });
+    await expect(
+      vencida.service.refresh({ ...old, impersonationStartedAt: Math.floor(Date.now() / 1000) - 5 * 3600 })
+    ).rejects.toThrow("venció");
+    const degradado = makeService({ users: [dbUser, { id: "admin-1", role: "ROLE_USER", active: true }] });
+    await expect(
+      degradado.service.refresh({ ...old, impersonationStartedAt: Math.floor(Date.now() / 1000) - 60 })
+    ).rejects.toThrow("Ya no podés");
   });
 
   it("rechaza si la cuenta está desactivada", async () => {
@@ -330,10 +343,22 @@ describe("AuthService.loginWithGoogle", () => {
       },
     });
     await service.loginWithGoogle("id-token-de-google-que-es-largo");
+    // Cuenta sin confirmar: la contraseña la pudo poner otro (registro previo con el mail ajeno).
+    // Al probar Google que el mail es suyo, esa contraseña se borra y se cierran las sesiones.
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: "u1" },
-      data: { googleId: "g-1", emailVerifiedAt: expect.any(Date) },
+      data: { googleId: "g-1", emailVerifiedAt: expect.any(Date), passwordHash: null, sessionVersion: { increment: 1 } },
     });
+  });
+
+  it("vincula Google a una cuenta ya confirmada sin tocar su contraseña", async () => {
+    const existing = { ...dbUser, googleId: null };
+    const { service, prisma } = makeService({
+      user: existing,
+      google: { verify: jest.fn().mockResolvedValue({ googleId: "g-1", email: "ana@nodo.test", emailVerified: true }) },
+    });
+    await service.loginWithGoogle("id-token-de-google-que-es-largo");
+    expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { googleId: "g-1" } });
   });
 
   it("rechaza si Google no confirmó el mail", async () => {

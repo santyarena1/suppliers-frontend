@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
+import { NEWS_WRITERS_BY_TYPE } from "@nodo/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { commercialId, type TenantContext } from "../tenants/tenant-context.service";
 import { NewsVisibilityService } from "./news-visibility.service";
@@ -148,6 +149,8 @@ export class NewsRsvpService {
   async attendees(tenant: TenantContext, articleId: string) {
     const article = await this.article(articleId);
     if (article.tenantId !== tenant.tenantId) throw new ForbiddenException("La lista es de quien organiza el evento");
+    // Trae mails de otras organizaciones: solo quien puede publicar noticias.
+    assertNewsWriter(tenant);
     const rows = await this.prisma.newsRsvp.findMany({
       where: { articleId },
       orderBy: [{ status: "asc" }, { createdAt: "asc" }],
@@ -177,6 +180,8 @@ export class NewsRsvpService {
   async remind(tenant: TenantContext, articleId: string, audience: "going" | "linked", message?: string | null) {
     const article = await this.article(articleId);
     if (article.tenantId !== tenant.tenantId) throw new ForbiddenException("Avisa quien organiza el evento");
+    // Manda un aviso con texto libre a todos los clientes: solo quien puede publicar noticias.
+    assertNewsWriter(tenant);
     if (article.kind !== "EVENT") throw new BadRequestException("Solo se avisa sobre eventos");
     const tenantIds =
       audience === "going"
@@ -301,4 +306,11 @@ export class NewsRsvpService {
       if (!linked.has(article.tenantId)) throw new NotFoundException("Nota no encontrada");
     }
   }
+}
+
+/** Mismo criterio que publicar una noticia (NEWS_WRITERS_BY_TYPE). */
+function assertNewsWriter(tenant: TenantContext) {
+  const type = tenant.tenantType;
+  const allowed = type === "DISTRIBUTOR" || type === "BRAND" ? (NEWS_WRITERS_BY_TYPE[type] as readonly string[]) : [];
+  if (!allowed.includes(tenant.tenantRole)) throw new ForbiddenException("Esto lo hace quien publica las noticias");
 }

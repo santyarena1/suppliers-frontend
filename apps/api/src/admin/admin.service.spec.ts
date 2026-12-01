@@ -51,13 +51,14 @@ describe("AdminService.setSuperadmin", () => {
       brandMemberships: 1,
     });
     await service.setSuperadmin("u1", false);
-    expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { role: "ROLE_BRAND" } });
+    // Cierra sus sesiones: el rol viaja en el token.
+    expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { role: "ROLE_BRAND", sessionVersion: { increment: 1 } } });
   });
 
   it("al apagarlo sin organización de marca queda como usuario común", async () => {
     const { service, prisma } = makeService({ user: { id: "u1", role: "ROLE_ADMIN" }, otherActiveAdmins: 1 });
     await service.setSuperadmin("u1", false);
-    expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { role: "ROLE_USER" } });
+    expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { role: "ROLE_USER", sessionVersion: { increment: 1 } } });
   });
 
   it("no deja sin superadmin activo a la plataforma", async () => {
