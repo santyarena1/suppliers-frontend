@@ -362,8 +362,9 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
     if (status.provider !== provider) return;
     autoTabDone.current = true;
     if (tabFromQuery.current) return;
-    if (!canSyncProvider(status)) setTab("credentials");
-  }, [loadingStatus, status, provider, setTab]);
+    // Por lista (o local de venta) no hay cuenta que cargar: no se manda a Configuración.
+    if (!listPriced && !canSyncProvider(status)) setTab("credentials");
+  }, [loadingStatus, status, provider, setTab, listPriced]);
 
   async function handleSync() {
     setSyncing(true);

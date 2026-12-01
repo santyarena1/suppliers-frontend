@@ -26,6 +26,17 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.36.2",
+    date: "2026-12-01",
+    title: "Proveedores por lista: abren donde corresponde",
+    changes: [
+      {
+        kind: "fixed",
+        text: "Los proveedores por lista y los locales de venta ya no abren en «Configuración» como si faltara cargar una cuenta: abren en su lista o en «Tu descuento».",
+      },
+    ],
+  },
+  {
     version: "2.36.1",
     date: "2026-12-01",
     title: "Locales de venta más claros",
