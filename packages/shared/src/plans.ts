@@ -662,10 +662,10 @@ export const SUBSCRIPTION_REMINDER_COPY: Record<SubscriptionReminderKind, { titl
   },
   SUSPENSION_TOMORROW: {
     title: "Mañana se suspende tu cuenta",
-    body: "Si no regularizás el pago, mañana NODO pasa a modo restringido. No se borra ningún dato.",
+    body: "Si no registramos el pago, mañana NODO deja de buscar y comprar. No se borra ningún dato.",
   },
   SUSPENDED: {
     title: "Tu cuenta está suspendida",
-    body: "NODO quedó en modo restringido. Tus datos están intactos: regularizá el pago para reactivarlo al instante.",
+    body: "NODO quedó en modo restringido: podés ver tus datos, pero no buscar ni comprar. Pagá el plan desde Plan y facturación y apenas lo registramos vuelve a funcionar.",
   },
 };

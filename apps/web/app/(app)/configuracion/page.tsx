@@ -457,10 +457,10 @@ function HelpOnboardingSection({ showToast }: { showToast: (msg: string, ok?: bo
     try {
       const res = await onboardingApi.reseedDemo();
       showToast(
-        `Demo listo: ${res.data.demo?.productCount ?? 0} productos en ${res.data.demo?.distributors.length ?? 0} distribuidores`
+        `Datos de ejemplo cargados: ${res.data.demo?.productCount ?? 0} productos en ${res.data.demo?.distributors.length ?? 0} distribuidores`
       );
     } catch {
-      showToast("No se pudo regenerar el catálogo demo", false);
+      showToast("No se pudieron cargar los datos de ejemplo", false);
     } finally {
       setBusy(false);
     }
@@ -473,7 +473,7 @@ function HelpOnboardingSection({ showToast }: { showToast: (msg: string, ok?: bo
         <h2 className="text-sm font-semibold text-white">Ayuda y recorrido</h2>
       </div>
       <p className="text-xs text-surface-500 mb-4 leading-relaxed">
-        Volvé a ver el onboarding con productos, filtros y pedidos de ejemplo. También podés regenerar el catálogo demo si lo borraste.
+        Volvé a hacer el recorrido guiado con dos distribuidores, productos y pedidos de ejemplo. Al terminarlo se borran de nuevo.
       </p>
       <div className="flex flex-wrap gap-2">
         <button
@@ -485,14 +485,14 @@ function HelpOnboardingSection({ showToast }: { showToast: (msg: string, ok?: bo
           {busy ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Compass className="w-3.5 h-3.5" />}
           Reabrir recorrido
         </button>
-        {(tenant?.role === "OWNER" || tenant?.role === "ADMIN" || !tenant) && (
+        {onboarding.pending && (tenant?.role === "OWNER" || tenant?.role === "ADMIN" || !tenant) && (
           <button
             type="button"
             disabled={busy || !tenant}
             onClick={() => void reseed()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-surface-700 px-3 py-2 text-xs font-medium text-surface-300 hover:border-surface-500 disabled:opacity-50"
           >
-            Regenerar datos demo
+            Volver a cargar los datos de ejemplo
           </button>
         )}
       </div>

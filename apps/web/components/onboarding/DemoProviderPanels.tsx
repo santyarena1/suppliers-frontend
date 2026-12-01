@@ -200,7 +200,7 @@ export function DemoAccountPanel({ provider, providerName }: { provider: string;
   if (invoices.length === 0) {
     return (
       <p className="text-xs text-surface-500 py-6">
-        Todavía no hay pedidos online de ejemplo con {providerName}. Volvé a cargar la demo desde Configuración → Ayuda.
+        Todavía no hay pedidos online de ejemplo con {providerName}. Volvé a cargar los datos de ejemplo desde Configuración → Ayuda y recorrido.
       </p>
     );
   }

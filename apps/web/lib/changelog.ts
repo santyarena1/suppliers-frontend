@@ -26,6 +26,25 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.35.4",
+    date: "2026-11-30",
+    title: "Textos más claros en el alta y el recorrido",
+    changes: [
+      {
+        kind: "improved",
+        text: "Los avisos de la prueba gratis hablan de la prueba: ya no te piden «regularizar el pago» si todavía no terminó.",
+      },
+      {
+        kind: "improved",
+        text: "«Terminar el recorrido» desde Primeros pasos avisa antes que se borran los datos de ejemplo, igual que «Salir del recorrido».",
+      },
+      {
+        kind: "improved",
+        text: "Pantalla del código, alta del comercio y pasos del recorrido con textos más claros, y el camino correcto para repetirlo: Configuración → Ayuda y recorrido.",
+      },
+    ],
+  },
+  {
     version: "2.35.3",
     date: "2026-11-30",
     title: "Primeros pasos más prolijos",

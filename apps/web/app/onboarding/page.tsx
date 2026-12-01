@@ -127,7 +127,7 @@ function OnboardingInner() {
       window.location.assign("/");
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setError(msg || "No se pudo crear la organización.");
+      setError(msg || "No se pudo crear el comercio. Probá de nuevo.");
       setBusy(false);
     }
   }
@@ -208,7 +208,7 @@ function OnboardingInner() {
               : audience === "SUPPLIER"
               ? "Tu espacio para vender en NODO lo armamos con vos. Dejanos tus datos y te contactamos en menos de 24 h hábiles."
               : audience === "TEAM" || audience === "REQUEST"
-              ? "Para usar NODO necesitás una organización. Entrá con el código que te pasaron o pedile al dueño que te sume."
+              ? "Si tu comercio ya usa NODO, entrá con el código de equipo que te pasaron o pedile al dueño que te sume."
               : `Es un solo paso. Tu comercio arranca con ${TRIAL_DAYS} días de prueba gratis de NODO Pro, sin tarjeta. Después te mostramos toda la app con dos distribuidores de prueba, en unos 5 minutos.`}
           </p>
           {audience === "RETAILER" && (
@@ -245,10 +245,10 @@ function OnboardingInner() {
                 Tengo un comercio
               </button>
               <button type="button" aria-pressed={audience === "TEAM"} onClick={() => setAudience("TEAM")}>
-                Tengo un código
+                Tengo un código de equipo
               </button>
               <button type="button" aria-pressed={audience === "REQUEST"} onClick={() => setAudience("REQUEST")}>
-                Pedir unirme
+                Sumarme a un comercio
               </button>
               <button type="button" aria-pressed={audience === "SUPPLIER"} onClick={() => setAudience("SUPPLIER")}>
                 Soy distribuidor / marca
@@ -275,7 +275,7 @@ function OnboardingInner() {
             <SupplierJoinCard defaultEmail={contactEmail || undefined} />
           ) : (
           <form className="lnd-panel lnd-panel--sheer ob__card" onSubmit={bootstrap}>
-            <p className="lnd-label">Paso 01 · Organización</p>
+            <p className="lnd-label">Paso 01 · Tu comercio</p>
             <h2 className="ob__card-title">¿Cómo se llama tu local?</h2>
             <p className="lnd-body">Ese nombre es lo que ven tus distribuidores y tu equipo.</p>
 
@@ -318,7 +318,7 @@ function OnboardingInner() {
               <ArrowRight className="w-4 h-4 lnd-btn__arrow" />
             </button>
             <p className="lnd-note">
-              Te cargamos dos distribuidores de prueba con productos y pedidos de ejemplo. Nada se le manda a nadie.
+              Para el recorrido te cargamos dos distribuidores de prueba con productos y pedidos de ejemplo. No se le manda nada a nadie y se borran al terminar.
             </p>
           </form>
           )}

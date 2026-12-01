@@ -65,16 +65,26 @@ export default function OnboardingChecklist() {
                       {state === "done" ? <Check className="nc-icon" /> : String(i + 1).padStart(2, "0")}
                     </span>
                     <span className="nc-list__label">{s.title}</span>
-                    {state === "current" && <span className="nc-list__tag">Sigue</span>}
+                    {state === "current" && <span className="nc-list__tag">Acá ibas</span>}
                   </button>
                 </li>
               );
             })}
           </ol>
           <div className="nc-list__foot">
-            <button type="button" className="nc-btn nc-btn--text" onClick={() => void finish()} disabled={busy}>
+            <button
+              type="button"
+              className="nc-btn nc-btn--text"
+              disabled={busy}
+              title="Termina el recorrido y borra los datos de ejemplo"
+              onClick={() => {
+                // Mismo aviso que «Salir del recorrido»: terminar borra los datos de ejemplo.
+                if (!window.confirm("¿Terminar el recorrido? Se borran los datos de ejemplo. Lo podés volver a hacer cuando quieras desde Configuración → Ayuda y recorrido.")) return;
+                void finish();
+              }}
+            >
               {busy ? <Loader2 className="nc-icon nc-spin" /> : null}
-              No mostrar más
+              Terminar el recorrido
             </button>
             <button
               type="button"

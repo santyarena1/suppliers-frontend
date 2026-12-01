@@ -111,9 +111,6 @@ export function Signup() {
               </div>
             )}
             <div className="flex flex-col gap-5">
-              <p className="rounded-[10px] bg-[var(--accent-soft)] px-3.5 py-2.5 text-sm text-[var(--fg-2)]">
-                Probás NODO Pro {TRIAL_DAYS} días gratis. Después pagás el plan para seguir.
-              </p>
               {openSession && (
                 <p className="rounded-[10px] border border-[var(--line)] px-3.5 py-2.5 text-sm text-[var(--fg-2)]">
                   En este navegador está abierta la sesión de <strong className="text-[var(--fg)]">{openSession}</strong>. Al crear

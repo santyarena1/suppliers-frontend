@@ -334,7 +334,7 @@ function PlanSummary({ sub, onMessage }: { sub: MySubscription; onMessage: (m: {
               </button>
             </>
           ) : (
-            <p className="text-xs text-surface-400">Para cambiar de plan, pedíselo al dueño de tu organización.</p>
+            <p className="text-xs text-surface-400">Para cambiar de plan, pedíselo al dueño del comercio.</p>
           )}
         </div>
       )}

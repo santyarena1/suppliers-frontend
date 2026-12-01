@@ -13,6 +13,37 @@ import { CRON_TZ, shouldRunScheduledJob } from "../common/cron-window";
 import { PrismaService } from "../prisma/prisma.service";
 import { toSubscriptionDates } from "../tenants/tenant-context.service";
 
+/**
+ * Mismos avisos para quien está en la prueba gratis y todavía no pagó nunca el
+ * plan: no tiene nada que "regularizar", lo que termina es la prueba.
+ */
+export const TRIAL_REMINDER_COPY: Record<SubscriptionReminderKind, { title: string; body: string }> = {
+  UPCOMING_7D: {
+    title: "Tu prueba gratis de NODO Pro termina en 7 días",
+    body: "Para seguir usando NODO después, pagá el plan desde Plan y facturación. Tus datos y tu configuración quedan como están.",
+  },
+  UPCOMING_3D: {
+    title: "Tu prueba gratis termina en 3 días",
+    body: "Pagá el plan desde Plan y facturación para seguir usando NODO sin cortes.",
+  },
+  DUE_TODAY: {
+    title: "Tu prueba gratis termina hoy",
+    body: "Pagá el plan desde Plan y facturación para seguir. Por unos días más seguís operando normalmente.",
+  },
+  OVERDUE_3D: {
+    title: "Terminó tu prueba gratis",
+    body: "Seguís operando unos días más. Pagá el plan desde Plan y facturación para que no se corte.",
+  },
+  SUSPENSION_TOMORROW: {
+    title: "Mañana se pausa tu cuenta",
+    body: "Terminó la prueba gratis y no registramos el pago del plan. Mañana NODO deja de buscar y comprar; no se borra ningún dato.",
+  },
+  SUSPENDED: {
+    title: "Tu cuenta quedó en pausa",
+    body: "Terminó la prueba gratis. Tus datos siguen intactos: pagá el plan desde Plan y facturación para volver a operar.",
+  },
+};
+
 /** Canales de recordatorio. Hoy solo in-app; email/WhatsApp se agregan como otro canal. */
 export const REMINDER_CHANNELS = ["IN_APP"] as const;
 
@@ -95,8 +126,11 @@ export class SubscriptionRemindersService {
       if (sub.status === "SUSPENDED" && sub.suspensionReason !== "OVERDUE") continue;
       const due = reminderDueNow(state, now);
       if (!due) continue;
+      const trialOnly =
+        sub.trialEndsAt != null &&
+        (await this.prisma.subscriptionPayment.count({ where: { subscriptionId: sub.id, kind: "SUBSCRIPTION" } })) === 0;
       for (const channel of REMINDER_CHANNELS) {
-        if (await this.send(sub.id, sub.tenantId, due.kind, due.anchorAt, channel, now)) reminders++;
+        if (await this.send(sub.id, sub.tenantId, due.kind, due.anchorAt, channel, now, trialOnly)) reminders++;
       }
     }
     return { checked: subs.length, statusChanges, reminders };
@@ -109,7 +143,8 @@ export class SubscriptionRemindersService {
     kind: SubscriptionReminderKind,
     anchorAt: Date,
     channel: string,
-    now: Date
+    now: Date,
+    trialOnly = false
   ): Promise<boolean> {
     try {
       await this.prisma.subscriptionReminder.create({
@@ -119,7 +154,7 @@ export class SubscriptionRemindersService {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return false;
       throw error;
     }
-    const copy = SUBSCRIPTION_REMINDER_COPY[kind];
+    const copy = (trialOnly ? TRIAL_REMINDER_COPY : SUBSCRIPTION_REMINDER_COPY)[kind];
     const note = await this.prisma.orgNotification.create({
       data: {
         toTenantId: tenantId,

@@ -114,7 +114,7 @@ export default function VerifyEmailPage() {
           <section className="lgn__pitch">
             <h1 className="lnd-display lnd-display--md">Confirmá que el mail es tuyo</h1>
             <p className="lgn__lead">
-              Ahí te vamos a escribir sobre tu cuenta y sobre NODO. Sin el código no se puede entrar.
+              Te mandamos un código de 6 dígitos. Cargalo acá y entrás a NODO. Vale 15 minutos.
             </p>
             <Link href="/register" className="lgn__back lnd-mono">
               <ArrowLeft className="w-3 h-3" />
@@ -134,7 +134,7 @@ export default function VerifyEmailPage() {
                 </>
               ) : (
                 <>
-                  El código va a <strong>{email}</strong>. Revisá la bandeja y el spam.
+                  Lo mandamos a <strong>{email}</strong>. Si no está en la bandeja de entrada, revisá el spam.
                 </>
               )}
             </p>

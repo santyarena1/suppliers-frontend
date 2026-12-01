@@ -151,7 +151,7 @@ export default function OnboardingCoach() {
 
   /** Cerrar el recorrido desde cualquier paso: lo marca terminado y saca los datos de ejemplo. */
   function exitTour() {
-    if (!window.confirm("¿Salir del recorrido? Se sacan los datos de ejemplo. Lo podés volver a ver cuando quieras desde Inicio.")) return;
+    if (!window.confirm("¿Salir del recorrido? Se borran los datos de ejemplo. Lo podés volver a hacer cuando quieras desde Configuración → Ayuda y recorrido.")) return;
     void finish();
   }
 
