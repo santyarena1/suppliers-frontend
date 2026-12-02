@@ -26,6 +26,14 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.36.5",
+    date: "2026-12-02",
+    title: "Locales de venta sin «0 con stock»",
+    changes: [
+      { kind: "fixed", text: "En tu lista de proveedores, los locales de venta ya no muestran «0 con stock»: NODO no conoce su stock real, solo lo que publican." },
+    ],
+  },
+  {
     version: "2.36.4",
     date: "2026-12-02",
     title: "Locales de venta claros en tu lista de proveedores",

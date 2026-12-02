@@ -241,7 +241,7 @@ function ProviderRow({
         <Link href={href} className="whitespace-nowrap text-sm text-surface-300 lg:text-right">
           <span className="font-mono tabular-nums text-white">{(s?.total ?? 0).toLocaleString("es-AR")}</span>
           <span className="text-surface-500"> productos</span>
-          {s?.withStock != null && (
+          {s?.withStock != null && !retail && (
             <span className="block text-[11px] text-surface-500 tabular-nums">{s.withStock.toLocaleString("es-AR")} con stock</span>
           )}
         </Link>
