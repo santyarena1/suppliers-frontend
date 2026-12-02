@@ -1,9 +1,21 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import type { JwtPayload } from "@nodo/shared";
 import { Public } from "../common/decorators/public.decorator";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { AuthService } from "./auth.service";
+import { appendSetCookie } from "./session-cookie.interceptor";
+import {
+  ADMIN_SESSION_COOKIE,
+  ADMIN_SESSION_PATH,
+  SESSION_COOKIE,
+  clearCookie,
+  jwtSecondsLeft,
+  originAllowed,
+  parseCookies,
+  sessionCookie,
+  withoutSignature,
+} from "./session-cookie";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
 import { VerifyEmailDto } from "./dto/verify-email.dto";
@@ -135,4 +147,55 @@ export class AuthController {
   refresh(@CurrentUser() user: JwtPayload) {
     return this.authService.refresh(user);
   }
+
+  /**
+   * Cierra la sesión de la web: borra las cookies (la de «Entrar como» también). Si la
+   * página dice qué sesión cierra (`session`, la parte legible), solo borra esa: un
+   * cierre que llega tarde no se lleva la sesión nueva de un login recién hecho.
+   */
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post("logout")
+  logout(@Req() req: CookieReq, @Res({ passthrough: true }) reply: CookieReply, @Body() body?: { session?: unknown }) {
+    const current = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+    const closing = typeof body?.session === "string" ? body.session : null;
+    const sameSession = !closing || !current || withoutSignature(current) === closing;
+    if (originAllowed(headerOf(req, "origin")) && sameSession) {
+      appendSetCookie(reply, [clearCookie(SESSION_COOKIE), clearCookie(ADMIN_SESSION_COOKIE, ADMIN_SESSION_PATH)]);
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Sale de «Entrar como»: devuelve la sesión del superadmin que quedó guardada al
+   * entrar. Si ya venció o dejó de ser admin, hay que volver a entrar.
+   */
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  @Post("impersonation/stop")
+  async stopImpersonation(@Req() req: CookieReq, @Res({ passthrough: true }) reply: CookieReply) {
+    if (!originAllowed(headerOf(req, "origin"))) throw new UnauthorizedException("Volvé a entrar.");
+    const adminToken = parseCookies(req.headers.cookie)[ADMIN_SESSION_COOKIE];
+    const clearAdmin = clearCookie(ADMIN_SESSION_COOKIE, ADMIN_SESSION_PATH);
+    if (!adminToken) {
+      appendSetCookie(reply, [clearAdmin]);
+      throw new UnauthorizedException("Tu sesión de administrador venció. Volvé a entrar.");
+    }
+    const ok = await this.authService.adminSessionStillValid(adminToken);
+    if (!ok) {
+      appendSetCookie(reply, [clearAdmin, clearCookie(SESSION_COOKIE)]);
+      throw new UnauthorizedException("Tu sesión de administrador venció. Volvé a entrar.");
+    }
+    appendSetCookie(reply, [clearAdmin, sessionCookie(SESSION_COOKIE, adminToken, jwtSecondsLeft(adminToken))]);
+    return { token: withoutSignature(adminToken) };
+  }
+}
+
+type CookieReq = { headers: Record<string, string | string[] | undefined> };
+type CookieReply = { header: (name: string, value: string | string[]) => unknown; getHeader?: (name: string) => unknown };
+
+function headerOf(req: CookieReq, name: string): string | undefined {
+  const v = req.headers[name];
+  return Array.isArray(v) ? v[0] : v;
 }

@@ -37,9 +37,9 @@ export default function ImpersonationBanner() {
       </span>
       <button
         type="button"
-        onClick={() => {
-          stopImpersonation();
-          window.location.href = "/adminnodo";
+        onClick={async () => {
+          const back = await stopImpersonation();
+          window.location.href = back ? "/adminnodo" : "/login?expired=1";
         }}
         className="inline-flex items-center gap-1 rounded bg-amber-950/15 px-2 py-0.5 font-semibold transition hover:bg-amber-950/25"
       >

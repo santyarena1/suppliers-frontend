@@ -12,18 +12,7 @@ import { AppModule } from "./app.module";
 import { CatalogApiModule } from "./catalog-api/catalog-api.module";
 import { buildOpenApiDocument, OpenApiHolder } from "./catalog-api/v1/openapi";
 import { RequestMetricsService } from "./monitoring/request-metrics.service";
-
-/**
- * Los deploys de preview de Vercel tienen dominio dinámico, así que una entrada de
- * CORS_ORIGIN puede traer un comodín (`https://*.vercel.app`). El comodín cubre una
- * sola etiqueta de dominio; sin comodín la comparación es exacta.
- */
-function toOriginMatcher(pattern: string): (origin: string) => boolean {
-  if (!pattern.includes("*")) return (origin) => origin === pattern;
-  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^./]+");
-  const regex = new RegExp(`^${escaped}$`);
-  return (origin) => regex.test(origin);
-}
+import { toOriginMatcher } from "./auth/session-cookie";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());

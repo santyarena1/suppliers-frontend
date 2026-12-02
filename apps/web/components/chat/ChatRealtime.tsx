@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { chatApi, type ChatMessage } from "@/lib/api";
-import { getToken, getTenant, getUser } from "@/lib/auth";
+import { getToken, getTenant, getUser, isLegacyToken } from "@/lib/auth";
 import {
   bumpChatUnread,
   getActiveChatThread,
@@ -64,8 +64,10 @@ export default function ChatRealtime() {
       // El token se renueva solo (SessionKeepAlive): al reconectar va el de ahora, no el del arranque.
       const current = getToken();
       if (!current) return;
-      const url = `${API_BASE}/my/chat/stream?token=${encodeURIComponent(current)}`;
-      source = new EventSource(url);
+      // Con la sesión en cookie, el stream la manda solo; el ?token= queda para sesiones viejas.
+      source = isLegacyToken(current)
+        ? new EventSource(`${API_BASE}/my/chat/stream?token=${encodeURIComponent(current)}`)
+        : new EventSource(`${API_BASE}/my/chat/stream`, { withCredentials: true });
       source.onopen = () => {
         retry = 1000;
         setChatConnected(true);

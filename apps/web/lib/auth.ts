@@ -61,6 +61,30 @@ function deleteCookie(name: string) {
   document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
+/**
+ * La sesión vive en una cookie HttpOnly de la API (`nodo_session`): el JavaScript de
+ * la página no la puede leer. Lo que se guarda acá como "token" es solo la parte
+ * legible del JWT (sin firma) para saber quién es y cuándo vence; no autentica nada.
+ * Un token viejo con firma (sesiones de antes del cambio) se manda una vez como
+ * Bearer para pasarlo a la cookie y después se reemplaza.
+ */
+export function isLegacyToken(token: string | null | undefined): token is string {
+  if (!token) return false;
+  const parts = token.split(".");
+  return parts.length === 3 && parts[2].length > 0;
+}
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+
+/** Cabeceras para hablar con la API con la sesión en cookie (más el Bearer viejo mientras exista). */
+export function sessionHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { "X-Nodo-Session": "cookie" };
+  if (typeof window === "undefined") return headers;
+  const token = localStorage.getItem("token");
+  if (isLegacyToken(token)) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem("token");
@@ -158,6 +182,17 @@ export function saveSession(token: string, user: SessionUser) {
 }
 
 export function clearSession() {
+  // La cookie HttpOnly solo la puede borrar la API.
+  if (typeof window !== "undefined") {
+    const session = localStorage.getItem("token");
+    void fetch(`${API_BASE}/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+      headers: { ...sessionHeaders(), "Content-Type": "application/json" },
+      // Solo esta sesión: si mientras tanto se entró con otra, la API no la toca.
+      body: JSON.stringify(session && !isLegacyToken(session) ? { session } : {}),
+    }).catch(() => undefined);
+  }
   localStorage.removeItem("token");
   localStorage.removeItem("user");
   localStorage.removeItem(ADMIN_TOKEN_KEY);
@@ -199,17 +234,31 @@ export function getImpersonator(): SessionUser | null {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-/** Devuelve la sesión original. `false` si ya no queda nada que restaurar. */
-export function stopImpersonation(): boolean {
-  const token = localStorage.getItem(ADMIN_TOKEN_KEY);
+/**
+ * Devuelve la sesión original: la API la tiene guardada en su cookie desde que
+ * entró como el otro usuario. `false` si ya no queda nada que restaurar.
+ */
+export async function stopImpersonation(): Promise<boolean> {
   const user = localStorage.getItem(ADMIN_USER_KEY);
-  if (!token || !user) return false;
+  if (!user) return false;
   localStorage.removeItem(ADMIN_TOKEN_KEY);
   localStorage.removeItem(ADMIN_USER_KEY);
-  localStorage.setItem("token", token);
-  localStorage.setItem("user", user);
-  persistAuthCookie(token);
-  return true;
+  try {
+    const res = await fetch(`${API_BASE}/auth/impersonation/stop`, {
+      method: "POST",
+      credentials: "include",
+      headers: sessionHeaders(),
+    });
+    const body = (await res.json().catch(() => ({}))) as { data?: { token?: string } };
+    const token = body.data?.token;
+    if (!res.ok || !token) return false;
+    localStorage.setItem("token", token);
+    localStorage.setItem("user", user);
+    persistAuthCookie(token);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function isAdmin(): boolean {

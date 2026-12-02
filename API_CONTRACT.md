@@ -84,6 +84,15 @@ Contrato entre `apps/web` y `apps/api`. Actualizado con el rediseño del buscado
 - **Estado**: IMPLEMENTADO
 - **Notas**: Alarga la sesión mientras la pestaña está abierta. No revive un JWT ya vencido. Si hay suplantación, reemite con el mismo `impersonatedBy` y TTL de 1h. El default de `JWT_EXPIRES_IN` es `12h` (antes `15m`): con 15 minutos, el primer toque al carrito (varias APIs de checkout) disparaba 401 y el front echaba al usuario. La cookie `tgs_auth` del middleware se alinea al `exp` del token.
 
+### [FEATURE] Sesión de la web en cookie HttpOnly
+- **Método**: cualquiera (modo) · POST `/auth/logout` · POST `/auth/impersonation/stop`
+- **Ruta**: todas las que devuelven `token` (login, registro, Google, refresh, cuenta, alta en equipo, onboarding, `POST /admin/users/:id/impersonate`) + las dos nuevas
+- **Auth**: la web manda `X-Nodo-Session: cookie` con `credentials: include`; la API autentica con la cookie `nodo_session`. Bearer sigue andando (integraciones y sesiones viejas).
+- **Body / Params**: logout `{ session? }` (la parte legible de la sesión que se cierra) · stop `{}`
+- **Respuesta esperada**: en modo cookie, `token` (o `joined.token`) llega **sin firma** (`cabecera.datos.`): sirve para leer usuario y vencimiento, no para autenticar. logout `{ ok: true }` · stop `{ token }` (sin firma)
+- **Estado**: IMPLEMENTADO
+- **Notas**: Cookie `nodo_session` HttpOnly, Secure, SameSite=Lax, host-only de la API, `Max-Age` = lo que le queda al JWT. POST/PUT/PATCH/DELETE con cookie solo si el `Origin` está en `CORS_ORIGIN`. Al «Entrar como», la sesión del superadmin queda en `nodo_admin_session` (Path `/auth/impersonation`) y `stop` la devuelve si sigue válida (firma, versión de sesión y rol admin). Logout solo borra si `session` coincide con la cookie actual (un cierre que llega tarde no se lleva un login nuevo). La web pasa sola una sesión vieja (JWT con firma en localStorage) a la cookie con un `refresh` al cargar. El chat (`/my/chat/stream`) va con `withCredentials`; `?token=` queda para sesiones viejas.
+
 ### [FEATURE] Banners con slot de grid
 - **Método**: GET | POST | PUT | DELETE (admin) · GET público `/banners`
 - **Ruta**: `/banners`, `/admin/banners`, `/admin/banners/:id`

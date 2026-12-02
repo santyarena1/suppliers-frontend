@@ -1,6 +1,6 @@
 import axios from "axios";
 import { friendlyErrorMessage } from "./friendlyError";
-import { SESSION_EVENT, getToken, isTokenExpired, persistAuthCookie, stopImpersonation } from "./auth";
+import { SESSION_EVENT, clearSession, getImpersonator, getToken, isTokenExpired, sessionHeaders, stopImpersonation } from "./auth";
 import type { PaymentOption } from "./payment-options";
 import type { ShippingMethod } from "./shipping";
 import { HUMAN_ROUTES, resetHumanCheck, takeHumanToken } from "./turnstile";
@@ -36,7 +36,8 @@ import type {
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
 
-const api = axios.create({ baseURL: BASE_URL });
+// La sesión va en la cookie HttpOnly de la API (ver lib/auth.ts): withCredentials la manda.
+const api = axios.create({ baseURL: BASE_URL, withCredentials: true });
 
 /**
  * Páginas que se ven sin sesión. Un 401 acá no significa que la sesión murió:
@@ -47,8 +48,7 @@ const PUBLIC_PAGES = new Set(["/login", "/register", "/verify-email", "/forgot-p
 
 api.interceptors.request.use(async (config) => {
   if (typeof window !== "undefined") {
-    const token = localStorage.getItem("token");
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+    for (const [k, v] of Object.entries(sessionHeaders())) config.headers[k] = v;
     // Login, registro y código: van con la verificación de Cloudflare.
     if (HUMAN_ROUTES.some((route) => config.url === route)) {
       const human = await takeHumanToken();
@@ -119,14 +119,18 @@ api.interceptors.response.use(
       if (!isTokenExpired(token, 0)) {
         return Promise.reject(error);
       }
-      if (stopImpersonation()) {
-        persistAuthCookie();
-        window.location.href = "/adminnodo?impersonacion=vencida";
+      if (getImpersonator()) {
+        void stopImpersonation().then((back) => {
+          if (back) {
+            window.location.href = "/adminnodo?impersonacion=vencida";
+          } else {
+            clearSession();
+            window.location.href = "/login?expired=1";
+          }
+        });
         return Promise.reject(error);
       }
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      document.cookie = "tgs_auth=; Path=/; Max-Age=0; SameSite=Lax";
+      clearSession();
       window.location.href = "/login?expired=1";
     }
     explainError(error);
@@ -160,10 +164,10 @@ function explainError(error: unknown) {
 }
 
 export async function downloadAuthedFile(pathWithQuery: string, filename: string) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
   const path = pathWithQuery.startsWith("/") ? pathWithQuery : `/${pathWithQuery}`;
   const res = await fetch(`${BASE_URL}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: sessionHeaders(),
+    credentials: "include",
   });
   const ct = res.headers.get("content-type") || "";
   if (!res.ok || ct.includes("application/json")) {
@@ -191,9 +195,9 @@ export async function downloadAuthedFile(pathWithQuery: string, filename: string
 export async function openAuthedFile(path: string) {
   const tab = typeof window !== "undefined" ? window.open("", "_blank") : null;
   try {
-    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-    const res = await fetch(`${BASE_URL}${path.startsWith("/") ? path : `/${path}`}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      const res = await fetch(`${BASE_URL}${path.startsWith("/") ? path : `/${path}`}`, {
+      headers: sessionHeaders(),
+    credentials: "include",
     });
     const ct = res.headers.get("content-type") || "";
     if (!res.ok || ct.includes("application/json")) {
@@ -217,7 +221,6 @@ export async function openAuthedFile(path: string) {
 }
 
 export async function uploadAuthedFile(path: string, file: File, extra?: Record<string, string>) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
   const form = new FormData();
   form.append("file", file);
   if (extra) {
@@ -225,7 +228,8 @@ export async function uploadAuthedFile(path: string, file: File, extra?: Record<
   }
   const res = await fetch(`${BASE_URL}${path.startsWith("/") ? path : `/${path}`}`, {
     method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: sessionHeaders(),
+    credentials: "include",
     body: form,
   });
   const body = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string; data?: unknown };
@@ -240,7 +244,6 @@ export async function uploadAuthedFiles(
   files: { field: string; file: File }[],
   extra?: Record<string, string>
 ) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
   const form = new FormData();
   for (const { field, file } of files) form.append(field, file, file.name);
   if (extra) {
@@ -248,7 +251,8 @@ export async function uploadAuthedFiles(
   }
   const res = await fetch(`${BASE_URL}${path.startsWith("/") ? path : `/${path}`}`, {
     method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: sessionHeaders(),
+    credentials: "include",
     body: form,
   });
   const body = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string; data?: unknown };

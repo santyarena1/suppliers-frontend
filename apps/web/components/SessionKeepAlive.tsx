@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { authApi } from "@/lib/api";
-import { getToken, getUser, isTokenExpired, persistAuthCookie, saveSession, sessionFromToken } from "@/lib/auth";
+import { getToken, getUser, isLegacyToken, isTokenExpired, persistAuthCookie, saveSession, sessionFromToken } from "@/lib/auth";
 
 const INTERVAL_MS = 4 * 60 * 1000;
 
@@ -29,6 +29,9 @@ async function renewIfNeeded() {
 export default function SessionKeepAlive() {
   useEffect(() => {
     persistAuthCookie();
+    // Sesión de antes de la cookie HttpOnly: se renueva ya, la API la pasa a la cookie
+    // y acá queda solo la parte legible (sin firma).
+    if (isLegacyToken(getToken())) void renewIfNeeded();
     const id = window.setInterval(() => void renewIfNeeded(), INTERVAL_MS);
     const onVis = () => {
       if (document.visibilityState === "visible") void renewIfNeeded();

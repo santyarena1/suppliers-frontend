@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
+import { sessionFromCookie } from "./session-cookie";
 import type { JwtPayload } from "@nodo/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { accountSetupAllows, accountSetupRequired } from "./account-setup-gate";
@@ -14,7 +15,7 @@ const SESSION_CACHE_MS = 30_000;
  * mandar headers. En cualquier otra ruta, un token en la URL termina en logs,
  * historial y Referer.
  */
-function streamQueryToken(req: { url?: string; query?: Record<string, unknown> }): string | null {
+function streamQueryToken(req: { url?: string; query?: Record<string, unknown>; headers: Record<string, string | string[] | undefined> }): string | null {
   const path = (req.url ?? "").split("?")[0];
   if (path !== "/my/chat/stream") return null;
   const token = req.query?.token;
@@ -47,7 +48,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private readonly prisma: PrismaService
   ) {
     super({
-      jwtFromRequest: ExtractJwt.fromExtractors([ExtractJwt.fromAuthHeaderAsBearerToken(), streamQueryToken]),
+      // Integraciones: Bearer. Web: cookie HttpOnly (ver session-cookie.ts). El ?token= del chat queda
+      // para las pestañas que todavía no pasaron a la cookie.
+      jwtFromRequest: ExtractJwt.fromExtractors([ExtractJwt.fromAuthHeaderAsBearerToken(), streamQueryToken, sessionFromCookie]),
       ignoreExpiration: false,
       secretOrKey: config.get<string>("JWT_SECRET")!,
       passReqToCallback: true,

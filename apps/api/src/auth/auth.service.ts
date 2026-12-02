@@ -421,6 +421,25 @@ export class AuthService {
   }
 
   /**
+   * La sesión del superadmin guardada al usar «Entrar como»: firmada por nosotros,
+   * sin vencer, sin cerrar (misma versión de sesión) y de alguien que sigue siendo admin.
+   */
+  async adminSessionStillValid(token: string): Promise<boolean> {
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwt.verifyAsync<JwtPayload>(token);
+    } catch {
+      return false;
+    }
+    if (payload.impersonatedBy || payload.role !== "ROLE_ADMIN") return false;
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.userId },
+      select: { role: true, active: true, sessionVersion: true },
+    });
+    return Boolean(user && user.active && user.role === "ROLE_ADMIN" && user.sessionVersion === (payload.sv ?? 0));
+  }
+
+  /**
    * Emite un JWT fresco para un usuario ya autenticado (p. ej. después de crear
    * la organización en el onboarding, cuando el token viejo no traía tenant).
    */

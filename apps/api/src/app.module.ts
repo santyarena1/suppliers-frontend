@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
+import { SessionCookieInterceptor } from "./auth/session-cookie.interceptor";
 import { ScheduleModule } from "@nestjs/schedule";
 import { ThrottlerModule } from "@nestjs/throttler";
 import { ClientIpThrottlerGuard } from "./common/guards/client-ip-throttler.guard";
@@ -97,6 +98,8 @@ import { EnrichmentModule } from "./enrichment/enrichment.module";
     { provide: APP_GUARD, useClass: ClientIpThrottlerGuard },
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
+    // Va después: ve la respuesta antes del sobre y pasa el JWT a la cookie HttpOnly.
+    { provide: APP_INTERCEPTOR, useClass: SessionCookieInterceptor },
   ],
 })
 export class AppModule {}
