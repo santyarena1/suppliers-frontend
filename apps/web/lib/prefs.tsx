@@ -188,8 +188,11 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Al abrir y cada 30 minutos: el dólar del menú no queda viejo si NODO queda abierto todo el día.
   useEffect(() => {
     refreshRates();
+    const id = window.setInterval(() => void refreshRates(), 30 * 60_000);
+    return () => window.clearInterval(id);
   }, [refreshRates]);
 
   const currentRate = rates.find((r) => r.type === dollarType) || null;

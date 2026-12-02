@@ -26,6 +26,14 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.37.0",
+    date: "2026-12-02",
+    title: "El dólar oficial, siempre a la vista",
+    changes: [
+      { kind: "new", text: "Abajo del menú ves el dólar oficial del Banco Nación (venta) y a qué hora se actualizó. Si pasás tus precios con otro dólar, también te muestra cuál y a cuánto. Tocándolo vas a Configuración para cambiarlo." },
+    ],
+  },
+  {
     version: "2.36.5",
     date: "2026-12-02",
     title: "Locales de venta sin «0 con stock»",

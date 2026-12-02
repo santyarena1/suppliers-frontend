@@ -30,6 +30,7 @@ import {
   visibleNavItems,
 } from "@/lib/nav";
 import NodoLogo from "../NodoLogo";
+import DollarRateChip from "./DollarRateChip";
 import NodoWordmark from "../NodoWordmark";
 
 const COLLAPSED_KEY = "nodo.sidebar.collapsed";
@@ -419,6 +420,7 @@ export default function Sidebar({ mobileOpen, onCloseMobile }: Props) {
         {tenant?.type === "RETAILER" && (
           <ApiIntegrationLink active={pathname === "/integracion-api" || pathname.startsWith("/configuracion/api")} iconMode={iconMode} />
         )}
+        <DollarRateChip iconMode={iconMode} />
         <div className={`mb-2 flex items-center gap-1 ${iconMode ? "flex-col" : "justify-between"}`}>
           <VersionLink iconMode={iconMode} active={pathname.startsWith("/actualizaciones")} />
           <button
