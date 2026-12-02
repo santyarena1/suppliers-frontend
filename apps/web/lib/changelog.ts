@@ -26,6 +26,15 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.36.3",
+    date: "2026-12-02",
+    title: "Textos más claros en proveedores",
+    changes: [
+      { kind: "improved", text: "Al sumar un proveedor por lista ya no aparece el campo «Markup», que no cambiaba ningún precio: tus márgenes se arman en «Márgenes de venta»." },
+      { kind: "improved", text: "Donde decía «sync» ahora dice «actualización», y se explica en palabras simples la diferencia entre un proveedor automático y uno por lista." },
+    ],
+  },
+  {
     version: "2.36.2",
     date: "2026-12-01",
     title: "Proveedores por lista: abren donde corresponde",

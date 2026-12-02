@@ -23,7 +23,7 @@ import { useCan } from "@/lib/permissions";
 import { isRetailerSession } from "@/lib/purchase";
 import ProviderPurchaseConfig from "@/components/ProviderPurchaseConfig";
 import { invalidateShippingEstimates } from "@/lib/shipping";
-import { AIR_WAREHOUSES, MIN_SYNC_MINUTES, SKU_PREFIX, SUSPENDS_ON_FREQUENT_SYNC } from "@/lib/providerMeta";
+import { AIR_WAREHOUSES, MIN_SYNC_MINUTES, SUSPENDS_ON_FREQUENT_SYNC } from "@/lib/providerMeta";
 import ProviderBadge, { providerLabel } from "@/components/ProviderBadge";
 import NodoSpinner from "@/components/NodoSpinner";
 import SyncProgressBar from "@/components/SyncProgressBar";
@@ -605,7 +605,7 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
                       : []),
                     ...((listBased || spreadsheet) && !demo
                       ? []
-                      : [{ key: "sync" as const, label: "Actualizaciones", shortLabel: "Sync" }]),
+                      : [{ key: "sync" as const, label: "Actualizaciones", shortLabel: "Actualiz." }]),
                     { key: "catalog" as const, label: "Catálogo" },
                     ...(listPriced && !retailLocal ? [{ key: "orders" as const, label: "Pedidos", shortLabel: "Pedidos" }] : []),
                     ...(provider === "INVID" ? [{ key: "invid-account" as const, label: "Pedidos y cuenta", shortLabel: "Cuenta" }] : []),
@@ -824,15 +824,6 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
                             </p>
                           </div>
 
-                          <div>
-                            <label className="block text-xs font-medium text-surface-400 mb-1.5">Prefijo de SKU</label>
-                            <input
-                              disabled
-                              value={SKU_PREFIX[provider] ?? "—"}
-                              className="w-full bg-surface-800/50 border border-surface-800 rounded-lg px-3.5 py-2.5 text-sm text-surface-500 font-mono cursor-not-allowed"
-                            />
-                            <p className="text-[11px] text-surface-500 mt-1">Fijo del proveedor, no editable.</p>
-                          </div>
                         </div>
                         )}
 
@@ -906,7 +897,7 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
                             </p>
                           </div>
                           <div>
-                            <label className="block text-xs font-medium text-surface-400 mb-1.5">Producto con stock 0 en la última sync</label>
+                            <label className="block text-xs font-medium text-surface-400 mb-1.5">Producto con stock 0 en la última actualización</label>
                             <select
                               value={config.zeroStockAction}
                               onChange={(e) => setConfig({ ...config, zeroStockAction: e.target.value as ZeroStockAction })}
@@ -921,7 +912,7 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ provi
                             </p>
                           </div>
                           <div>
-                            <label className="block text-xs font-medium text-surface-400 mb-1.5">Producto que dejó de venir en la última sync</label>
+                            <label className="block text-xs font-medium text-surface-400 mb-1.5">Producto que dejó de venir en la última actualización</label>
                             <select
                               value={shownMissingAction(config.missingProductAction)}
                               onChange={(e) => setConfig({ ...config, missingProductAction: e.target.value as MissingProductAction })}

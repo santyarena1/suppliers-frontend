@@ -1053,7 +1053,7 @@ function productFacts(
     const d = new Date(product.syncedAt);
     if (!Number.isNaN(d.getTime())) {
       push(
-        "Última sync",
+        "Última actualización",
         d.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })
       );
     }

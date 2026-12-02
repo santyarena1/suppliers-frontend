@@ -314,7 +314,7 @@ export default function ProductPass({ p }: { p: ProductPassData }) {
               {p.previousPrice && mode === p.modes[0].key && (
                 <p className="pp__prev mono">
                   Antes {p.previousPrice}
-                  {p.previousAt ? ` · sync del ${p.previousAt}` : ""}
+                  {p.previousAt ? ` · actualizado el ${p.previousAt}` : ""}
                   {p.dropPercent != null ? ` · bajó ${p.dropPercent}%` : ""}
                 </p>
               )}

@@ -388,7 +388,7 @@ function Resumen({
         <Kpi
           label="Catálogo de este local"
           value={qty(k.catalogSkus)}
-          hint={`${qty(k.catalogInStock)} con stock${k.lastSyncAt ? ` · sync ${when(k.lastSyncAt)}` : ""}`}
+          hint={`${qty(k.catalogInStock)} con stock${k.lastSyncAt ? ` · actualizado ${when(k.lastSyncAt)}` : ""}`}
         />
         <Kpi label="SKUs comprados" value={qty(k.uniqueSkus)} hint={`${pct(k.repeatSkuShare)} se recompraron`} />
         <Kpi label="Marcas" value={qty(k.uniqueBrands)} hint={`${qty(k.uniqueCategories)} categorías`} />

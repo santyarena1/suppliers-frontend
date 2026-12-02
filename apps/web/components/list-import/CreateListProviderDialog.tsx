@@ -28,7 +28,7 @@ const ZERO_STOCK_LABELS: Record<ZeroStockAction, string> = {
 type Props = {
   open: boolean;
   onClose: () => void;
-  /** Un comercio configura además cómo le compra (markup, faltantes…). */
+  /** Un comercio configura además cómo le compra (stock mínimo, faltantes…). */
   showPurchaseConfig: boolean;
   initialName?: string;
   initialType?: "DISTRIBUTOR" | "BRAND";
@@ -53,7 +53,6 @@ export default function CreateListProviderDialog({ open, onClose, showPurchaseCo
   const [days, setDays] = useState(15);
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
-  const [markup, setMarkup] = useState("0");
   const [minStock, setMinStock] = useState("0");
   const [missing, setMissing] = useState<MissingProductAction>("KEEP");
   const [zeroStock, setZeroStock] = useState<ZeroStockAction>("KEEP");
@@ -75,7 +74,7 @@ export default function CreateListProviderDialog({ open, onClose, showPurchaseCo
         contactPhone: contactPhone.trim() || null,
         config: showPurchaseConfig
           ? {
-              priceMarkupPercent: Number(markup) || 0,
+              priceMarkupPercent: 0,
               minStockThreshold: Number(minStock) || 0,
               missingProductAction: missing,
               zeroStockAction: zeroStock,
@@ -176,16 +175,6 @@ export default function CreateListProviderDialog({ open, onClose, showPurchaseCo
             <div className="border border-surface-800 rounded-xl p-4 flex flex-col gap-3">
               <p className="text-xs font-semibold text-surface-300">Cómo le comprás</p>
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-surface-400 mb-1">Markup (%)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={markup}
-                    onChange={(e) => setMarkup(e.target.value)}
-                    className="w-full bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-brand-500"
-                  />
-                </div>
                 <div>
                   <label className="block text-[11px] font-medium text-surface-400 mb-1">Stock mínimo</label>
                   <input

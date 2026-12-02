@@ -67,7 +67,7 @@ export default function ProviderPurchaseConfig({
           <p className="text-xs text-surface-500 mt-1 leading-relaxed">
             {listOnly
               ? "Este proveedor no tiene API. Subí el Excel en la pestaña Listas: el precio queda en este local y no se copia a otro."
-              : "Por API sincroniza solo con tu cuenta del portal. Por lista, subís vos la planilla que te mandan y el cron no toca este proveedor. Un solo canal activo a la vez."}
+              : "Automático: NODO trae precios y stock solo, con tu cuenta del portal del proveedor. Por lista: subís vos la planilla que te mandan y NODO no lo actualiza solo. Se usa uno de los dos."}
           </p>
         </div>
         {!listOnly && (
