@@ -112,7 +112,7 @@ export class FeedSupplierService implements OnApplicationBootstrap {
   private async sync(feed: FeedSupplierConfig, supplierTenantId: string) {
     const provider = feed.providerKey as Provider;
     const startedAt = new Date();
-    const items = mapDeertechCatalog(await fetchJson(feed.catalogUrl), feed.assetBase);
+    const items = mapDeertechCatalog(await fetchCatalog(feed.catalogUrl), feed.assetBase);
     if (items.length < MIN_PRODUCTS) {
       throw new Error(`el catálogo vino con ${items.length} productos; no se toca la lista`);
     }
@@ -167,8 +167,35 @@ export class FeedSupplierService implements OnApplicationBootstrap {
   }
 }
 
-async function fetchJson(url: string): Promise<unknown> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { Accept: "application/json" } });
+/**
+ * Deertech arma el catálogo en Cloudflare y desde Railway (EE. UU.) suele contestar
+ * 502. Si falla directo, se pide por /api/feed-fetch del front, que corre en San Pablo.
+ */
+async function fetchCatalog(url: string): Promise<unknown> {
+  try {
+    return await fetchJson(url);
+  } catch (direct) {
+    const via = feedFetchVia();
+    const token = (process.env.FEED_FETCH_TOKEN || process.env.RETAIL_HG_FETCH_TOKEN || process.env.RETAIL_FETCH_TOKEN || "").trim();
+    if (!via || !token) throw direct;
+    try {
+      return await fetchJson(`${via}?url=${encodeURIComponent(url)}`, { "x-nodo-fetch-token": token });
+    } catch (viaErr) {
+      throw new Error(`directo: ${msg(direct)}; por San Pablo: ${msg(viaErr)}`);
+    }
+  }
+}
+
+function feedFetchVia(): string {
+  const explicit = (process.env.FEED_FETCH_VIA_URL || "").trim();
+  if (explicit) return explicit.replace(/\/$/, "");
+  const hg = (process.env.RETAIL_HG_FETCH_VIA_URL || "").trim();
+  if (hg) return hg.replace(/\/api\/retail-fetch\/?$/i, "/api/feed-fetch").replace(/\/$/, "");
+  return process.env.RAILWAY_ENVIRONMENT ? "https://nodohub.app/api/feed-fetch" : "";
+}
+
+async function fetchJson(url: string, extra: Record<string, string> = {}): Promise<unknown> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { Accept: "application/json", ...extra } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const text = await res.text();
   if (text.length > MAX_BYTES) throw new Error("respuesta demasiado grande");
