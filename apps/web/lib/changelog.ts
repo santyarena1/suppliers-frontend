@@ -26,6 +26,15 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.38.0",
+    date: "2026-12-02",
+    title: "Pedidos por WhatsApp al vendedor del distribuidor",
+    changes: [
+      { kind: "new", text: "Con los distribuidores que toman pedidos por WhatsApp, al confirmar el pedido elegís a qué vendedor mandárselo y se abre WhatsApp con el mensaje listo. NODO recuerda el último que elegiste." },
+      { kind: "improved", text: "Un código de un distribuidor que todavía no aparece en NODO ahora te lo suma a tus proveedores con su lista de precios." },
+    ],
+  },
+  {
     version: "2.37.0",
     date: "2026-12-02",
     title: "El dólar oficial, siempre a la vista",

@@ -700,7 +700,11 @@ export class TenantsService {
         data: { usedCount: { increment: 1 } },
       });
       if (taken.count === 0) throw invalido;
-      const upserted = await tx.tenantLink.upsert({
+      // Un proveedor por lista que maneja NODO (sin vendedor en la plataforma) queda
+      // "conectado por lista": el comercio ve la lista base con sus descuentos.
+      const providerKey = code.tenant.providerKey;
+      const platformList = code.tenant.managedByPlatform && !!providerKey && providerKey.startsWith("LIST_");
+      let upserted = await tx.tenantLink.upsert({
         where: {
           clientTenantId_supplierTenantId: {
             clientTenantId: client.tenantId,
@@ -710,10 +714,30 @@ export class TenantsService {
         create: {
           clientTenantId: client.tenantId,
           supplierTenantId: code.tenantId,
-          status: "ACTIVE",
+          status: platformList ? "LIST_CONNECTED" : "ACTIVE",
         },
-        update: { status: "ACTIVE" },
+        update: platformList ? {} : { status: "ACTIVE" },
       });
+      if (platformList && upserted.status !== "ACTIVE" && upserted.status !== "LIST_CONNECTED") {
+        upserted = await tx.tenantLink.update({ where: { id: upserted.id }, data: { status: "LIST_CONNECTED" } });
+      }
+      if (platformList && providerKey) {
+        await tx.providerSyncConfig.upsert({
+          where: { tenantId_provider: { tenantId: client.tenantId, provider: providerKey } },
+          create: { tenantId: client.tenantId, provider: providerKey, priceChannel: "LIST", enabled: false },
+          update: { priceChannel: "LIST" },
+        });
+      }
+      // El código también destraba un proveedor oculto: desde ahora esta organización lo ve.
+      if (providerKey) {
+        const display = await tx.providerDisplayConfig.findUnique({ where: { provider: providerKey } });
+        if (display && !display.visible) {
+          const allowed = new Set(display.allowedTenantIds);
+          allowed.add(client.tenantId);
+          allowed.add(commercialId(client));
+          await tx.providerDisplayConfig.update({ where: { provider: providerKey }, data: { allowedTenantIds: [...allowed] } });
+        }
+      }
       await tx.tenantAccessCodeRedemption.create({
         data: {
           accessCodeId: code.id,

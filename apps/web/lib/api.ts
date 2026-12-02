@@ -802,6 +802,9 @@ export const myApi = {
   recordObservedIibb: (provider: Provider, percent: number) =>
     api.post(`/my/providers/${provider}/observed-iibb`, { percent }),
   redeemCode: (code: string) => api.post<RedeemedCode>("/my/redeem-code", { code }),
+  /** Vendedores a los que un distribuidor por lista recibe pedidos por WhatsApp (vacío si no tiene). */
+  providerSellers: (provider: Provider) =>
+    api.get<{ sellers: { name: string; phone: string }[]; siteUrl?: string }>(`/my/provider-sellers/${encodeURIComponent(provider)}`),
   org: () => api.get<OwnOrg>("/my/org"),
   updateOrg: (data: Partial<{ contactEmail: string | null; contactPhone: string | null }>) =>
     api.put<OwnOrg>("/my/org", data),

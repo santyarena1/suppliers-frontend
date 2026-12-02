@@ -45,6 +45,7 @@ import {
   DistecnaCheckoutPreview,
   PolytechCheckoutPreview,
   ordersApi,
+  myApi,
 } from "@/lib/api";
 import {
   Trash2, Minus, Plus, Download, AlertTriangle, ImageOff,
@@ -64,6 +65,7 @@ import type { PendingOrderProvider } from "@/lib/pendingOrders";
 import UpsellNotice from "@/components/subscription/UpsellNotice";
 import StorefrontCartAction from "@/components/storefront/StorefrontCartAction";
 import RetailCartLinkButton from "@/components/cart/RetailCartLinkButton";
+import WhatsAppSellerPicker, { type ProviderSeller } from "@/components/cart/WhatsAppSellerPicker";
 import { capabilityAllowed, useSubscription } from "@/lib/subscription";
 import { csvText } from "@/lib/csv";
 import { PurchaseHistoryButton } from "@/components/orders/PurchaseHistorySearch";
@@ -227,6 +229,17 @@ function CartPageInner() {
   const [confirmingList, setConfirmingList] = useState<string | null>(null);
   /** Locales con carrito por link (Compra Gamer) para lo que hay en el carrito. */
   const [retailCartReady, setRetailCartReady] = useState<Record<string, boolean>>({});
+  // Distribuidores por lista que toman pedidos por WhatsApp: sus vendedores y el pedido listo para mandar.
+  const [sellersByProvider, setSellersByProvider] = useState<Record<string, ProviderSeller[]>>({});
+  const [waHandoff, setWaHandoff] = useState<{ provider: string; name: string; text: string; sellers: ProviderSeller[] } | null>(null);
+  useEffect(() => {
+    if (!activeTab.startsWith("LIST_") || activeTab.startsWith("LIST_RETAIL_") || activeTab in sellersByProvider) return;
+    const provider = activeTab;
+    myApi
+      .providerSellers(provider)
+      .then((res) => setSellersByProvider((prev) => ({ ...prev, [provider]: res.data?.sellers ?? [] })))
+      .catch(() => setSellersByProvider((prev) => ({ ...prev, [provider]: [] })));
+  }, [activeTab, sellersByProvider]);
   // Proveedores cuyos precios salen de una lista: el carrito no compra en ningún portal, arma un mensaje.
   const pricesFromList = (p: string) => providerPricesFromList(p, policies[p]?.priceChannel);
   const exportRef = useRef<HTMLDivElement>(null);
@@ -771,7 +784,7 @@ function CartPageInner() {
     return lines.join("\n");
   }
 
-  async function copySellerMessage() {
+  function sellerMessageText(): string | null {
     const sellers: Record<string, string | null> = {};
     const providerLabels: Record<string, string> = {};
     for (const p of myProviders) {
@@ -787,6 +800,11 @@ function CartPageInner() {
       providerLabels,
       quoteRate: currentRate?.venta ?? null,
     });
+    return txt || null;
+  }
+
+  async function copySellerMessage() {
+    const txt = sellerMessageText();
     if (!txt) return;
     try {
       await navigator.clipboard.writeText(txt);
@@ -824,6 +842,9 @@ function CartPageInner() {
     setConfirmingList(provider);
     setNotice(null);
     const store = myProviders.find((mp) => mp.provider === provider);
+    const waSellers = sellersByProvider[provider] ?? [];
+    // El mensaje se arma antes de vaciar el carrito.
+    const waText = waSellers.length && !opts.retailCart && !store?.storefront ? sellerMessageText() : null;
     try {
       const res = await ordersApi.createOffline(groups);
       const held = heldForApproval(res.data);
@@ -845,6 +866,12 @@ function CartPageInner() {
             ? `Pedido guardado, esperando la aprobación del dueño o un administrador. Cuando lo aprueben, le llega a ${store.name}.`
             : `Le enviamos el pedido a ${store.name}. Te avisamos cuando lo confirme; lo seguís en Pedidos.`
         );
+        return true;
+      }
+      if (waText) {
+        const name = store?.name ?? providerLabel(provider);
+        if (!held) setWaHandoff({ provider, name, text: waText, sellers: waSellers });
+        setNotice(held ? "Pedido guardado en Nodo, esperando la aprobación del dueño o un administrador. Cuando lo aprueben, lo ves en Pedidos y ahí copiás el mensaje para el vendedor." : `Pedido guardado en Nodo. Elegí a qué vendedor de ${name} mandárselo por WhatsApp.`);
         return true;
       }
       if (!held) await copySellerMessage();
@@ -1140,6 +1167,15 @@ function CartPageInner() {
             </div>
           </header>
 
+          {waHandoff && (
+            <WhatsAppSellerPicker
+              provider={waHandoff.provider}
+              providerName={waHandoff.name}
+              text={waHandoff.text}
+              sellers={waHandoff.sellers}
+              onClose={() => setWaHandoff(null)}
+            />
+          )}
           {notice && (
             <div className={`flex-shrink-0 px-5 lg:px-8 py-2.5 text-sm border-b ${
               notice.startsWith("No se pudo")
@@ -1315,7 +1351,9 @@ function CartPageInner() {
                           ? retailCartReady[activeTab]
                             ? `${myProviders.find((mp) => mp.provider === activeTab)?.name ?? activeTab} es un local: armás el carrito en su web y el pedido queda guardado en Nodo.`
                             : `${myProviders.find((mp) => mp.provider === activeTab)?.name ?? activeTab} es un local: el pedido se guarda en Nodo para que lleves la cuenta; la compra la hacés en su web.`
-                          : `${myProviders.find((mp) => mp.provider === activeTab)?.name ?? activeTab} cotiza por lista: el pedido se guarda en Nodo y el mensaje queda copiado para el vendedor. No se carga en ningún portal.`}
+                          : sellersByProvider[activeTab]?.length
+                            ? `${myProviders.find((mp) => mp.provider === activeTab)?.name ?? activeTab} toma los pedidos por WhatsApp: el pedido se guarda en Nodo y elegís a qué vendedor mandárselo.`
+                            : `${myProviders.find((mp) => mp.provider === activeTab)?.name ?? activeTab} cotiza por lista: el pedido se guarda en Nodo y el mensaje queda copiado para el vendedor. No se carga en ningún portal.`}
                       </p>
                       <RetailCartLinkButton
                         provider={activeTab}
@@ -1334,7 +1372,7 @@ function CartPageInner() {
                           className="self-start flex items-center gap-2 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 text-white text-sm font-semibold rounded-lg px-3 py-2"
                         >
                           {confirmingList === activeTab ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                          {confirmingList === activeTab ? "Guardando…" : "Confirmar y copiar mensaje"}
+                          {confirmingList === activeTab ? "Guardando…" : sellersByProvider[activeTab]?.length ? "Confirmar y mandar por WhatsApp" : "Confirmar y copiar mensaje"}
                         </button>
                         <button
                           type="button"

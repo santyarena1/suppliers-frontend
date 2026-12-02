@@ -84,6 +84,15 @@ Contrato entre `apps/web` y `apps/api`. Actualizado con el rediseño del buscado
 - **Estado**: IMPLEMENTADO
 - **Notas**: Alarga la sesión mientras la pestaña está abierta. No revive un JWT ya vencido. Si hay suplantación, reemite con el mismo `impersonatedBy` y TTL de 1h. El default de `JWT_EXPIRES_IN` es `12h` (antes `15m`): con 15 minutos, el primer toque al carrito (varias APIs de checkout) disparaba 401 y el front echaba al usuario. La cookie `tgs_auth` del middleware se alinea al `exp` del token.
 
+### [FEATURE] Vendedores de un distribuidor por WhatsApp
+- **Método**: GET
+- **Ruta**: /my/provider-sellers/:provider
+- **Auth**: sesión requerida
+- **Body / Params**: `provider` = clave del proveedor (`LIST_DEERTECH`)
+- **Respuesta esperada**: `{ sellers: { name, phone }[], siteUrl? }`. `sellers` vacío si el proveedor no toma pedidos por WhatsApp. 404 si el proveedor está oculto para la organización.
+- **Estado**: IMPLEMENTADO
+- **Notas**: Lo usan los distribuidores con catálogo JSON abierto (`apps/api/src/feed-supplier`): NODO copia su catálogo cada 30 min como lista base de un proveedor por lista oculto. El carrito guarda el pedido offline y abre `wa.me/<phone>?text=` con el mensaje. Canjear un código (`POST /my/redeem-code`) de un proveedor oculto suma la organización a `allowedTenantIds`; si el proveedor es por lista y lo maneja NODO, el vínculo queda `LIST_CONNECTED` con canal de precios LIST.
+
 ### [FEATURE] Sesión de la web en cookie HttpOnly
 - **Método**: cualquiera (modo) · POST `/auth/logout` · POST `/auth/impersonation/stop`
 - **Ruta**: todas las que devuelven `token` (login, registro, Google, refresh, cuenta, alta en equipo, onboarding, `POST /admin/users/:id/impersonate`) + las dos nuevas
