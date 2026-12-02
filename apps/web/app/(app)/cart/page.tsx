@@ -20,7 +20,7 @@ import { useCart, CartItem, cartItemKey, type CartRef, type CartScheme } from "@
 import { usePrefs } from "@/lib/prefs";
 import { useIsRetailer, usePurchasePolicies, usePurchasePolicy } from "@/lib/purchase";
 import { purchaseLinePricing, priceModeForCartItem } from "@/lib/purchase-price";
-import { buildSellerMessage } from "@/lib/seller-message";
+import { buildArsSellerMessage, buildSellerMessage } from "@/lib/seller-message";
 import { messageOrdersFromCart, offlineOrdersFromCart } from "@/lib/offline-order";
 import { providerPricesFromList } from "@/lib/purchase-pricing";
 import { proxyImg, formatUSD, parsePrice } from "@/lib/format";
@@ -844,7 +844,17 @@ function CartPageInner() {
     const store = myProviders.find((mp) => mp.provider === provider);
     const waSellers = sellersByProvider[provider] ?? [];
     // El mensaje se arma antes de vaciar el carrito.
-    const waText = waSellers.length && !opts.retailCart && !store?.storefront ? sellerMessageText() : null;
+    const waText =
+      waSellers.length && !opts.retailCart && !store?.storefront
+        ? buildArsSellerMessage({
+            provider,
+            providerLabel: store?.name ?? providerLabel(provider),
+            items: viewItems,
+            policy: policies[provider],
+            clientName: getTenant()?.name ?? null,
+            quoteRate: currentRate?.venta ?? null,
+          }) ?? sellerMessageText()
+        : null;
     try {
       const res = await ordersApi.createOffline(groups);
       const held = heldForApproval(res.data);

@@ -172,3 +172,47 @@ function formatPct(n: number) {
 function round2(n: number) {
   return Math.round(n * 100) / 100;
 }
+
+/**
+ * Pedido en pesos para un distribuidor que cotiza en pesos y lo recibe por WhatsApp
+ * (Deertech). NODO guarda los precios en USD con la cotización del producto: acá se
+ * vuelven a pasar a pesos con esa misma cotización, así el vendedor ve su lista.
+ */
+export function buildArsSellerMessage(opts: {
+  provider: string;
+  providerLabel: string;
+  items: CartItem[];
+  policy?: PurchasePolicy;
+  clientName?: string | null;
+  quoteRate?: number | null;
+  now?: Date;
+}): string | null {
+  const items = opts.items.filter((it) => it.provider === opts.provider);
+  if (items.length === 0) return null;
+  const ars = (n: number) => `$ ${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const out: string[] = [];
+  out.push(`*Pedido ${sellerOrderReference(opts.now ?? new Date())} · ${opts.providerLabel}*`);
+  if (opts.clientName) out.push(`Cliente: ${opts.clientName}`);
+  out.push("");
+  let net = 0;
+  let iva = 0;
+  let units = 0;
+  for (const it of items) {
+    const rate = it.fxRate && it.fxRate > 0 ? it.fxRate : opts.quoteRate ?? null;
+    if (!rate) return null;
+    const pricing = purchaseLinePricing(it, opts.policy, priceModeForCartItem(it), it.qty);
+    const unitNet = round2(pricing.unitNet * rate);
+    const unitIva = (taxByKind(pricing.lines, "iva")?.unitAmount ?? 0) * rate;
+    const sku = it.sku ? ` (${it.sku})` : "";
+    out.push(`• ${it.qty} × ${it.name}${sku} — ${ars(unitNet)} c/u = ${ars(round2(unitNet * it.qty))}`);
+    net += unitNet * it.qty;
+    iva += unitIva * it.qty;
+    units += it.qty;
+  }
+  out.push("");
+  out.push(`Total sin IVA: ${ars(round2(net))} (${units} ${units === 1 ? "unidad" : "unidades"})`);
+  if (iva > 0.005) out.push(`IVA: ${ars(round2(iva))}`);
+  out.push(`*Total con IVA: ${ars(round2(net + iva))}*`);
+  out.push("Stock y precio a confirmar.");
+  return out.join("\n");
+}
