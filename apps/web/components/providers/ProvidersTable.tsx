@@ -24,6 +24,8 @@ type Row = {
   reason: string;
 };
 
+const isRetailLocal = (provider: string) => provider.startsWith("LIST_RETAIL_");
+
 /** Precios de más de dos días: se avisa aunque la cuenta esté bien. */
 const STALE_MS = 2 * 24 * 60 * 60 * 1000;
 
@@ -50,6 +52,12 @@ export function providerRowState(p: VisibleProvider, s: ProviderStatus | undefin
   if (health?.paused || p.syncPaused) {
     const why = (health?.pauseReason || "el portal no respondió varias veces").replace(/[.\s]+$/, "");
     return { state: "attention", reason: `Pausado: ${why}. Sus productos no salen en la búsqueda.` };
+  }
+  // Local de venta (HardGamers / Compra Gamer): no lleva planilla ni cuenta, NODO lee su web solo.
+  if (isRetailLocal(p.provider)) {
+    return p.configured === false
+      ? { state: "syncing", reason: "Trayendo sus productos: tarda unos minutos y después se actualiza solo" }
+      : { state: "ok", reason: "" };
   }
   if (p.configured === false) {
     return { state: "attention", reason: bySpreadsheet ? "No sale en la búsqueda hasta que apliques una lista." : "No sale en la búsqueda hasta que cargues la cuenta y actualices." };
@@ -215,6 +223,7 @@ function ProviderRow({
   const pill = STATE_PILL[state];
   const live = syncing || isLiveSyncRun(s?.currentRun);
   const href = `/proveedores/${p.provider}`;
+  const retail = isRetailLocal(p.provider);
   return (
     <li className="border-t border-surface-800 py-3 first:border-t-0">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 lg:grid-cols-[minmax(170px,1fr)_150px_130px_120px_170px_300px]">
@@ -238,7 +247,9 @@ function ProviderRow({
         </Link>
 
         <div className="text-sm">
-          {bySpreadsheet ? (
+          {retail ? (
+            <span className="text-surface-300">Se actualiza solo</span>
+          ) : bySpreadsheet ? (
             <ListFreshnessChip provider={p.provider} />
           ) : (
             <span className={state === "stale" ? "text-amber-300" : "text-surface-300"}>
@@ -270,7 +281,14 @@ function ProviderRow({
           >
             <Settings className="h-3.5 w-3.5" /> Configurar
           </Link>
-          {bySpreadsheet ? (
+          {retail ? (
+            <Link
+              href={`${href}?tab=descuentos`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-xs font-semibold text-white hover:bg-brand-500"
+            >
+              Tu descuento
+            </Link>
+          ) : bySpreadsheet ? (
             <Link
               href={`${href}?tab=lists`}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-xs font-semibold text-white hover:bg-brand-500"
