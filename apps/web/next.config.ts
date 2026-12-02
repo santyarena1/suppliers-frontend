@@ -8,8 +8,6 @@ import type { NextConfig } from "next";
  * - HSTS: el navegador no vuelve a entrar por http.
  * - object-src/base-uri/form-action: cortan inyecciones que cambian a dónde
  *   apuntan los links o los formularios.
- * La CSP de scripts completa (con nonce) queda para cuando se pueda probar
- * contra Google Sign-In y los scripts de Next.
  */
 const API_ORIGIN = (() => {
   try {
@@ -22,8 +20,8 @@ const API_ORIGIN = (() => {
 /**
  * A quién le puede hablar la página: si alguna vez se cuela un script, no puede
  * mandar la sesión a otro servidor (connect-src) ni cargar código de afuera
- * (script-src). Va primero en modo informe; se pasa a obligatoria cuando se
- * revisó que no rompe nada.
+ * (script-src). Si se suma un servicio de afuera (script, API, iframe), hay que
+ * agregarlo acá o el navegador lo bloquea.
  */
 const STRICT_CSP = [
   "default-src 'self'",
@@ -47,11 +45,9 @@ const SECURITY_HEADERS = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
-  {
-    key: "Content-Security-Policy",
-    value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
-  },
-  { key: "Content-Security-Policy-Report-Only", value: STRICT_CSP },
+  // Obligatoria desde el 02/12/2026: probada sin bloqueos en 11 pantallas, en la API para
+  // desarrolladores y con Google + Cloudflare (login y registro).
+  { key: "Content-Security-Policy", value: STRICT_CSP },
 ];
 
 const nextConfig: NextConfig = {
