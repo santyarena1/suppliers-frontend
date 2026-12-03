@@ -9,12 +9,14 @@ import { PART_STEPS, inStock, offerKey, useOfferPricer, type ChosenPart, type Cu
 
 /** Revisión final: todas las líneas, de qué distribuidor sale cada una y los chequeos. */
 export default function ReviewStep({
-  parts, offers, extras, custom, onOffer, onQty, onRemove, onRemoveExtra, onRemoveCustom, onGo,
+  parts, offers, extras, custom, missing, onOffer, onQty, onRemove, onRemoveExtra, onRemoveCustom, onGo,
 }: {
   parts: Partial<Record<PcStep, ChosenPart>>;
   offers: Partial<Record<PcStep, ProductDTO | null>>;
   extras: ExtraLine[];
   custom: CustomLine[];
+  /** Piezas sin elegir; `optional`: la PC anda sin ella (video integrado, cooler incluido…). */
+  missing: { step: PcStep; optional: boolean }[];
   onOffer: (step: PcStep, key: string) => void;
   onQty: (step: PcStep, qty: number) => void;
   onRemove: (step: PcStep) => void;
@@ -35,9 +37,20 @@ export default function ReviewStep({
   return (
     <section className="flex flex-col gap-5" aria-label="Revisión del armado">
       <header>
-        <h2 className="text-lg font-semibold text-white">Revisá el armado</h2>
-        <p className="mt-1 text-sm text-surface-400">Tocá el distribuidor de una pieza para cambiarlo. Después creá el presupuesto o pasalo al carrito.</p>
+        <h2 className="text-lg font-semibold text-white">Resumen del armado</h2>
+        <p className="mt-1 text-sm text-surface-400">Todo lo que elegiste. Podés cambiar el distribuidor o la cantidad de cada pieza, o sacarla con la ✕. Cuando esté listo, hacé el presupuesto en PDF o pasalo al carrito desde la derecha.</p>
       </header>
+
+      {missing.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-surface-800 bg-surface-900/60 px-4 py-3">
+          <span className="text-sm text-surface-300">Te falta elegir:</span>
+          {missing.map(({ step, optional }) => (
+            <button key={step} type="button" onClick={() => onGo(step)} className="inline-flex h-8 items-center gap-1 rounded-lg border border-surface-700 px-2.5 text-xs font-medium text-surface-100 hover:border-brand-500 hover:text-white">
+              {STEP_LABEL[step]}{optional && <span className="text-surface-500"> · opcional</span>} →
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="overflow-x-auto rounded-xl border border-surface-800">
         <table className="w-full min-w-[760px] text-sm">

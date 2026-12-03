@@ -107,7 +107,7 @@ export default function BuildSummary({
     <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:pr-1 [scrollbar-width:thin]" aria-label="Tu armado">
       <section className={card}>
         <div className={head}>
-          <h2 className="text-sm font-semibold text-white">Tu armado</h2>
+          <h2 className="text-sm font-semibold text-white">Tu armado <span className="font-normal text-surface-500">· {PART_STEPS.filter((s) => parts[s]).length} de {PART_STEPS.length}</span></h2>
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-surface-200">
             <span className={`h-2 w-2 rounded-full ${Object.keys(parts).length ? DOT[level] : "bg-surface-600"}`} />
             {bad ? `${bad} incompatible${bad > 1 ? "s" : ""}` : warn ? `${warn} para verificar` : Object.keys(parts).length ? "Compatible" : "Vacío"}

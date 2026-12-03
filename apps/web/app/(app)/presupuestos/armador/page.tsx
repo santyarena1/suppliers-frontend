@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, FolderOpen, LayoutTemplate, Save } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ClipboardList, FilePlus2, FolderOpen, LayoutTemplate, Save } from "lucide-react";
 import PartsStep from "@/components/pc-builder/PartsStep";
 import ExtrasStep from "@/components/pc-builder/ExtrasStep";
 import ReviewStep from "@/components/pc-builder/ReviewStep";
@@ -22,7 +22,7 @@ import { providerLabel } from "@/components/ProviderBadge";
 /** Armado automático por gama: apagado hasta revisarlo con el catálogo real (03/12/2026). */
 const AUTO_BUILD_ON = false;
 
-const LABEL: Record<StepId, string> = { ...STEP_LABEL, extras: "Extras", review: "Revisión" };
+const LABEL: Record<StepId, string> = { ...STEP_LABEL, extras: "Extras", review: "Resumen" };
 const DOT = { ok: "bg-emerald-400", warn: "bg-amber-400", bad: "bg-red-400" } as const;
 const INPUT = "h-9 rounded-lg border border-surface-700 bg-surface-950 px-3 text-sm text-white placeholder:text-surface-500 focus:border-brand-500 focus:outline-none";
 const BUTTON = "inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-700 px-3 text-sm text-surface-300 hover:border-surface-500 hover:text-white disabled:opacity-40";
@@ -39,6 +39,8 @@ export default function PcBuilderPage() {
   const [showBuilds, setShowBuilds] = useState(false);
   const [settings, setSettings] = useState<PcBuilderSettings | null>(null);
   const [manager, setManager] = useState(false);
+  /** Pide confirmar antes de borrar el armado actual. */
+  const [confirmNew, setConfirmNew] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string; href?: string; link?: string } | null>(null);
   /** El presupuesto recién armado, abierto en la vista del PDF. */
   const [pdfQuote, setPdfQuote] = useState<Quote | null>(null);
@@ -60,6 +62,9 @@ export default function PcBuilderPage() {
   const totals = useBuildTotals(draft.parts, offers, draft.extras, custom);
   const cs = checks(build, qty);
 
+  const chosenCount = PART_STEPS.filter((s) => draft.parts[s]).length;
+  const hasSomething = chosenCount + draft.extras.length + draft.custom.length > 0;
+  const startNew = () => { pc.reset(); go("cpu"); setNotice(null); setConfirmNew(false); };
   const go = (s: StepId) => { setStep(s); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const next = (from: StepId) => { const i = ALL_STEPS.indexOf(from); if (i < ALL_STEPS.length - 1) go(ALL_STEPS[i + 1]); };
 
@@ -150,31 +155,58 @@ export default function PcBuilderPage() {
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-xl font-semibold text-white">Armador de PC</h1>
-            <p className="text-xs text-surface-500">
-              Elegí pieza por pieza; NODO chequea la compatibilidad y busca cada pieza en tus distribuidores.{" "}
-              <Link href="/presupuestos" className="hover:text-white">Ver presupuestos</Link>
+            <p className="text-xs text-surface-400">
+              Elegí las piezas en orden. NODO te avisa si algo no es compatible y te muestra el precio en cada distribuidor.{" "}
+              <Link href="/presupuestos" className="text-surface-300 underline underline-offset-2 hover:text-white">Ver mis presupuestos</Link>
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <input value={draft.title} onChange={(e) => pc.setMeta({ title: e.target.value })} placeholder="Nombre del armado" aria-label="Nombre del armado" className={`${INPUT} w-48`} />
-            <input value={draft.client} onChange={(e) => pc.setMeta({ client: e.target.value })} placeholder="Cliente" aria-label="Cliente" className={`${INPUT} w-40`} />
-            <button type="button" onClick={() => setShowBuilds(true)} className={BUTTON}>
-              <FolderOpen className="h-4 w-4" /> Guardados
+            <button type="button" onClick={() => setShowBuilds(true)} className={BUTTON} title="Abrir un armado o una plantilla que guardaste">
+              <FolderOpen className="h-4 w-4" /> Abrir guardado
             </button>
-            <button type="button" disabled={saving || Object.keys(draft.parts).length === 0} onClick={() => void save(false)} className={BUTTON}>
-              <Save className="h-4 w-4" /> {draft.buildId ? "Guardar cambios" : "Guardar"}
+            <button type="button" disabled={saving || chosenCount === 0} onClick={() => void save(false)} className={BUTTON} title="Guardalo para seguirlo después, desde cualquier compu">
+              <Save className="h-4 w-4" /> {draft.buildId ? "Guardar cambios" : "Guardar armado"}
             </button>
             {manager && (
-              <button type="button" disabled={saving || Object.keys(draft.parts).length === 0} onClick={() => void save(true)} className={BUTTON} title="El equipo la usa como punto de partida">
-                <LayoutTemplate className="h-4 w-4" /> Plantilla
+              <button type="button" disabled={saving || chosenCount === 0} onClick={() => void save(true)} className={BUTTON} title="Tu equipo la usa como punto de partida para sus armados">
+                <LayoutTemplate className="h-4 w-4" /> Guardar como plantilla
               </button>
             )}
-            <button type="button" onClick={() => { pc.reset(); go("cpu"); setNotice(null); }} className={BUTTON}>Empezar de cero</button>
+            <button type="button" onClick={() => (hasSomething ? setConfirmNew(true) : startNew())} className={BUTTON} title="Vacía el armado para empezar otro">
+              <FilePlus2 className="h-4 w-4" /> Armado nuevo
+            </button>
           </div>
         </header>
 
-        <ol className="m-0 flex list-none gap-0.5 overflow-x-auto border-b border-surface-800" aria-label="Pasos del armado">
-          {ALL_STEPS.map((s, i) => {
+        {confirmNew && (
+          <div role="alertdialog" aria-label="Empezar un armado nuevo" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3">
+            <p className="text-sm text-amber-100">
+              ¿Empezar un armado nuevo? Se van a sacar las {chosenCount + draft.extras.length + draft.custom.length} líneas que elegiste{draft.buildId ? " (lo guardado no se borra)" : ". Si lo querés seguir después, guardalo antes"}.
+            </p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setConfirmNew(false)} className={BUTTON}>Cancelar</button>
+              <button type="button" onClick={startNew} className="inline-flex h-9 items-center rounded-lg bg-amber-500 px-3 text-sm font-semibold text-surface-950 hover:bg-amber-400">Sí, empezar de nuevo</button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 text-xs text-surface-400">
+            Nombre del armado
+            <input value={draft.title} onChange={(e) => pc.setMeta({ title: e.target.value })} placeholder="Ej: PC gamer Juan" className={`${INPUT} w-56`} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-surface-400">
+            Cliente (opcional)
+            <input value={draft.client} onChange={(e) => pc.setMeta({ client: e.target.value })} placeholder="Nombre del cliente" className={`${INPUT} w-48`} />
+          </label>
+          <p className="ml-auto self-center text-xs text-surface-400">
+            <span className="font-semibold text-white">{chosenCount}</span> de {PART_STEPS.length} piezas elegidas
+          </p>
+        </div>
+
+        <div className="flex items-end gap-2 border-b border-surface-800">
+        <ol className="m-0 flex min-w-0 flex-1 list-none gap-0.5 overflow-x-auto" aria-label="Pasos del armado">
+          {ALL_STEPS.filter((s) => s !== "review").map((s: StepId, i) => {
             const chosen = s !== "extras" && s !== "review" ? draft.parts[s as PcStep] : null;
             const issues = chosen ? cs.filter((c) => marks(c, s as PcStep)) : [];
             const level = issues.length ? worst(issues) : "ok";
@@ -198,6 +230,17 @@ export default function PcBuilderPage() {
             );
           })}
         </ol>
+          <button
+            type="button"
+            onClick={() => go("review")}
+            aria-current={step === "review" ? "step" : undefined}
+            className={`mb-1.5 inline-flex h-9 flex-shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors ${
+              step === "review" ? "bg-brand-600 text-white" : "border border-brand-500/60 text-brand-200 hover:bg-brand-600 hover:text-white"
+            }`}
+          >
+            <ClipboardList className="h-4 w-4" /> Ver resumen
+          </button>
+        </div>
 
         {notice && (
           <p role="status" className={`text-sm ${notice.ok ? "text-surface-300" : "text-amber-300"}`}>
@@ -213,7 +256,7 @@ export default function PcBuilderPage() {
             {step === "extras" ? (
               <ExtrasStep extras={draft.extras} custom={draft.custom} onAdd={pc.addExtra} onQty={pc.setExtraQty} onRemove={pc.removeExtra} onAddCustom={pc.addCustom} onRemoveCustom={pc.removeCustom} />
             ) : step === "review" ? (
-              <ReviewStep parts={draft.parts} offers={offers} extras={draft.extras} custom={custom} onOffer={pc.setOffer} onQty={pc.setQty} onRemove={pc.remove} onRemoveExtra={pc.removeExtra} onRemoveCustom={pc.removeCustom} onGo={go} />
+              <ReviewStep parts={draft.parts} offers={offers} extras={draft.extras} custom={custom} missing={PART_STEPS.filter((s) => !draft.parts[s]).map((s) => ({ step: s, optional: Boolean(optionalNote(s, build)) }))} onOffer={pc.setOffer} onQty={pc.setQty} onRemove={pc.remove} onRemoveExtra={pc.removeExtra} onRemoveCustom={pc.removeCustom} onGo={go} />
             ) : (
               <PartsStep
                 step={step}
@@ -225,11 +268,13 @@ export default function PcBuilderPage() {
                 onSkip={() => next(step)}
               />
             )}
-            <div className="flex justify-between border-t border-surface-800 pt-4">
-              <button type="button" disabled={step === ALL_STEPS[0]} onClick={() => go(ALL_STEPS[ALL_STEPS.indexOf(step) - 1])} className="h-10 rounded-lg border border-surface-700 px-4 text-sm font-semibold text-surface-200 hover:border-surface-500 disabled:opacity-40">Anterior</button>
+            <div className="flex flex-wrap justify-between gap-2 border-t border-surface-800 pt-4">
+              <button type="button" disabled={step === ALL_STEPS[0]} onClick={() => go(ALL_STEPS[ALL_STEPS.indexOf(step) - 1])} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-surface-700 px-4 text-sm font-semibold text-surface-200 hover:border-surface-500 disabled:opacity-40">
+                <ArrowLeft className="h-4 w-4" /> {step === ALL_STEPS[0] ? "Anterior" : LABEL[ALL_STEPS[ALL_STEPS.indexOf(step) - 1]]}
+              </button>
               {step !== "review" && (
-                <button type="button" onClick={() => next(step)} className="h-10 rounded-lg border border-surface-600 px-4 text-sm font-semibold text-white hover:border-surface-400">
-                  Siguiente: {LABEL[ALL_STEPS[ALL_STEPS.indexOf(step) + 1]]}
+                <button type="button" onClick={() => next(step)} className={`inline-flex h-10 items-center gap-1.5 rounded-lg px-4 text-sm font-semibold text-white ${ALL_STEPS[ALL_STEPS.indexOf(step) + 1] === "review" ? "bg-brand-600 hover:bg-brand-500" : "border border-surface-600 hover:border-surface-400"}`}>
+                  {ALL_STEPS[ALL_STEPS.indexOf(step) + 1] === "review" ? "Ver resumen" : `Siguiente: ${LABEL[ALL_STEPS[ALL_STEPS.indexOf(step) + 1]]}`} <ArrowRight className="h-4 w-4" />
                 </button>
               )}
             </div>

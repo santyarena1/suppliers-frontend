@@ -26,6 +26,16 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.38.3",
+    date: "2026-12-03",
+    title: "Armador de PC más claro",
+    changes: [
+      { kind: "improved", text: "Botones con nombres claros: «Abrir guardado», «Guardar armado», «Guardar como plantilla» y «Armado nuevo», que ahora te pregunta antes de borrar lo que elegiste." },
+      { kind: "improved", text: "«Ver resumen» siempre a mano al lado de los pasos. En el resumen ves qué piezas te faltan elegir y vas a cada una con un clic." },
+      { kind: "improved", text: "Nombre del armado y cliente con su título, cuántas piezas llevás elegidas, y los botones de abajo te dicen a qué paso vas." },
+    ],
+  },
+  {
     version: "2.38.2",
     date: "2026-12-03",
     title: "Armador de PC: sacar una pieza con un clic",
