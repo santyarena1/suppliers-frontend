@@ -4,7 +4,6 @@ import { Check, FileText, MessageCircle } from "lucide-react";
 import { Reveal, useInView } from "./Reveal";
 import { ars } from "@/lib/marketing-demo";
 
-const TIERS = ["Oficina", "Gamer entrada", "Gamer media", "Gamer alta", "Diseño y streaming"];
 
 /** Un armado de ejemplo (gamer alta). Precios de costo de ejemplo, en pesos. */
 const PARTS = [
@@ -19,7 +18,7 @@ const PARTS = [
 const MARGIN = 25;
 
 const POINTS = [
-  "Elegís la gama y NODO arma la PC con lo que tiene stock en tus distribuidores: cada pieza a la altura de las demás.",
+  "Elegís cada pieza entre lo que tiene stock en tus distribuidores, con el precio final de cada uno a la vista.",
   "Chequea socket, memoria, largo de la placa, fuente y cables. Si algo no entra, te avisa antes de presupuestar.",
   "Con un clic, el presupuesto en PDF con tu marca: con el margen que ya tenés configurado o con un porcentaje propio.",
   "Tus vendedores cotizan y arman presupuestos numerados con el precio de venta; el costo queda para vos.",
@@ -50,17 +49,11 @@ export function BuilderSection() {
 
         <Reveal delay={100}>
           <div ref={ref} className="nl-surface p-5 sm:p-7">
-            <div className="flex flex-wrap gap-2">
-              {TIERS.map((t) => (
-                <span
-                  key={t}
-                  className={`rounded-full border px-3 py-1 text-xs font-medium ${
-                    t === "Gamer alta" ? "border-[var(--accent)] bg-[var(--accent-soft)] text-white" : "border-[var(--line)] text-[var(--fg-3)]"
-                  }`}
-                >
-                  {t}
-                </span>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-white">PC gamer · Presupuesto #12</span>
+              <span className="rounded-full border border-[rgb(62_207_142/0.45)] bg-[rgb(62_207_142/0.08)] px-3 py-1 text-xs font-medium text-[#7fe3b4]">
+                Todo compatible
+              </span>
             </div>
             <ul className="mt-5 divide-y divide-[var(--line)] rounded-[12px] border border-[var(--line)]">
               {PARTS.map((p, i) => (

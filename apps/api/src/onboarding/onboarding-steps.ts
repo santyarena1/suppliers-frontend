@@ -261,7 +261,7 @@ export const RETAILER_ONBOARDING_STEPS: OnboardingStep[] = [
   tour({
     id: "quotes",
     title: "Presupuestos para tus clientes",
-    body: "Armá un presupuesto con precios de venta, cargale el nombre y el teléfono del cliente y mandáselo por WhatsApp o en PDF. Para una PC completa usá el Armador de PC: elegís el uso y la gama y la arma sola, con piezas compatibles. Si el cliente acepta, lo pasás al carrito y comprás.",
+    body: "Armá un presupuesto con precios de venta, cargale el nombre y el teléfono del cliente y mandáselo por WhatsApp o en PDF. Para una PC completa usá el Armador de PC: elegís pieza por pieza y NODO te avisa si algo no es compatible. Si el cliente acepta, lo pasás al carrito y comprás.",
     href: "/presupuestos",
     spotlight: '[data-tour="quotes-new"]',
     capability: "sellerMode",

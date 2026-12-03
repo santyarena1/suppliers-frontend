@@ -19,6 +19,9 @@ import { getTenant } from "@/lib/auth";
 import { pcBuilderApi, type PcBuilderSettings, type ProductDTO } from "@/lib/api";
 import { providerLabel } from "@/components/ProviderBadge";
 
+/** Armado automático por gama: apagado hasta revisarlo con el catálogo real (03/12/2026). */
+const AUTO_BUILD_ON = false;
+
 const LABEL: Record<StepId, string> = { ...STEP_LABEL, extras: "Extras", review: "Revisión" };
 const DOT = { ok: "bg-emerald-400", warn: "bg-amber-400", bad: "bg-red-400" } as const;
 const INPUT = "h-9 rounded-lg border border-surface-700 bg-surface-950 px-3 text-sm text-white placeholder:text-surface-500 focus:border-brand-500 focus:outline-none";
@@ -148,7 +151,7 @@ export default function PcBuilderPage() {
           <div className="min-w-0">
             <h1 className="text-xl font-semibold text-white">Armador de PC</h1>
             <p className="text-xs text-surface-500">
-              Elegí pieza por pieza o armala automática; NODO chequea la compatibilidad y busca cada pieza en tus distribuidores.{" "}
+              Elegí pieza por pieza; NODO chequea la compatibilidad y busca cada pieza en tus distribuidores.{" "}
               <Link href="/presupuestos" className="hover:text-white">Ver presupuestos</Link>
             </p>
           </div>
@@ -204,7 +207,7 @@ export default function PcBuilderPage() {
 
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-5">
-            {step !== "extras" && step !== "review" && Object.keys(draft.parts).length < PART_STEPS.length && (
+            {AUTO_BUILD_ON && step !== "extras" && step !== "review" && Object.keys(draft.parts).length < PART_STEPS.length && (
               <AutoBuildPanel build={build} qty={qty} onApply={(parts, message) => { pc.chooseMany(parts); setNotice({ ok: !/no alcanza|No hay|sale más/.test(message), text: message }); go("review"); }} />
             )}
             {step === "extras" ? (

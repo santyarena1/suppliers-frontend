@@ -26,6 +26,14 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.38.1",
+    date: "2026-12-03",
+    title: "Armador de PC: el armado automático, en pausa",
+    changes: [
+      { kind: "improved", text: "Sacamos por ahora el armado automático por gama del Armador de PC mientras lo mejoramos. Armar pieza por pieza, el chequeo de compatibilidad y el presupuesto en PDF siguen igual." },
+    ],
+  },
+  {
     version: "2.38.0",
     date: "2026-12-02",
     title: "Pedidos por WhatsApp al vendedor del distribuidor",
