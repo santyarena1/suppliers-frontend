@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bot, Boxes, CheckCircle2, Loader2, Repeat, Send, ShoppingCart, TrendingUp, X } from "lucide-react";
+import { BadgeCheck, Bot, Boxes, CheckCircle2, ExternalLink, Loader2, MessageCircle, Repeat, Send, ShoppingCart, TrendingUp, X } from "lucide-react";
+import { whatsappUrl } from "@/lib/contact";
 import { contactApi } from "@/lib/inbox";
 import { getUser } from "@/lib/auth";
 import { planPriceLabel } from "@/lib/plans";
@@ -36,6 +37,19 @@ const BENEFITS = [
     icon: TrendingUp,
     title: "El mercado, todos los días",
     body: "Cómo se mueven los precios de lo que vendés, con alertas cuando te conviene comprar.",
+  },
+];
+
+/**
+ * Sistemas de gestión que ya conectamos y probamos con NODO. «Consultar» abre
+ * WhatsApp con NODO; «Conocer» lleva a la página del sistema para quien no lo usa.
+ */
+const VERIFIED_SYSTEMS = [
+  {
+    name: "AcuStock",
+    body: "Stock, compras y ventas de tu comercio, sincronizados con NODO.",
+    site: "https://acustock.app",
+    message: "Hola! Quiero conectar AcuStock con NODO.",
   },
 ];
 
@@ -148,8 +162,47 @@ export default function CustomPlanModal({ open, onClose }: { open: boolean; onCl
                 </button>
               </div>
             ) : (
-              <form onSubmit={submit} className="flex flex-col gap-3">
-                <p className="text-sm font-semibold text-white">Pedí el relevamiento sin cargo</p>
+              <div className="flex flex-col gap-4">
+                <section aria-labelledby="verified-systems-title">
+                  <p id="verified-systems-title" className="flex items-center gap-1.5 text-sm font-semibold text-white">
+                    <BadgeCheck className="h-4 w-4 text-emerald-400" />
+                    Sistemas disponibles y comprobados
+                  </p>
+                  <p className="mt-0.5 text-xs text-surface-400">Ya funcionan con NODO. Te lo dejamos conectado.</p>
+                  <ul className="mt-2.5 space-y-2">
+                    {VERIFIED_SYSTEMS.map((sys) => (
+                      <li key={sys.name} className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-white">{sys.name}</span>
+                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">Comprobado</span>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-surface-400">{sys.body}</p>
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          <a
+                            href={whatsappUrl(sys.message)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            Consultar
+                          </a>
+                          <a
+                            href={sys.site}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-surface-700 px-3 py-1.5 text-xs font-semibold text-surface-200 hover:border-surface-500 hover:text-white"
+                          >
+                            Conocer {sys.name}
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              <form onSubmit={submit} className="flex flex-col gap-3 border-t border-surface-800 pt-4">
+                <p className="text-sm font-semibold text-white">¿Usás otro sistema? Pedí el relevamiento sin cargo</p>
                 <label className="flex flex-col gap-1 text-xs text-surface-300">
                   ¿Qué sistema de gestión usás?
                   <input
@@ -206,6 +259,7 @@ export default function CustomPlanModal({ open, onClose }: { open: boolean; onCl
                 </button>
                 <p className="text-center text-[11px] text-surface-500">Sin cargo y sin compromiso. El precio se arma con la propuesta.</p>
               </form>
+              </div>
             )}
           </div>
         </div>

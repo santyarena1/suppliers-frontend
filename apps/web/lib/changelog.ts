@@ -26,6 +26,14 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.39.0",
+    date: "2026-12-03",
+    title: "Sistemas de gestión comprobados",
+    changes: [
+      { kind: "new", text: "En «Conectá tu sistema de gestión» ahora ves los sistemas que ya funcionan con NODO. Arrancamos con AcuStock: tocá «Consultar» y te lo conectamos, o «Conocer AcuStock» para ver de qué se trata." },
+    ],
+  },
+  {
     version: "2.38.3",
     date: "2026-12-03",
     title: "Armador de PC más claro",
