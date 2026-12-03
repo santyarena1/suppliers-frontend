@@ -86,13 +86,15 @@ function FacetMenu({
 
 /** Un paso del armado: filtros en desplegables arriba y los productos en tarjetas. */
 export default function PartsStep({
-  step, build, qty, chosen, onChoose, onSkip,
+  step, build, qty, chosen, onChoose, onRemove, onSkip,
 }: {
   step: PcStep;
   build: Build;
   qty: Qty;
   chosen: ChosenPart | undefined;
   onChoose: (part: PcPart, offer: string | null) => void;
+  /** Saca del armado la pieza elegida en este paso. */
+  onRemove: () => void;
   onSkip: () => void;
 }) {
   const { parts, loading, error } = useStepParts(step);
@@ -174,6 +176,12 @@ export default function PartsStep({
             </p>
           )}
         </div>
+        {chosen && (
+          <p className="flex min-w-0 items-center gap-2 text-xs text-surface-400">
+            <span className="truncate">Elegido: <span className="text-surface-200">{chosen.part.name}</span></span>
+            <button type="button" onClick={onRemove} className="flex-shrink-0 font-medium text-surface-300 underline underline-offset-2 hover:text-red-300">Quitar</button>
+          </p>
+        )}
         {optional && !chosen && (
           <button type="button" onClick={onSkip} className="text-xs font-medium text-surface-400 hover:text-white">
             Seguir sin {STEP_LABEL[step].toLowerCase()} →
@@ -253,6 +261,7 @@ export default function PartsStep({
                   selected={chosen?.part.contentId === p.contentId}
                   selectedOffer={chosen?.offer ?? null}
                   onChoose={(offer) => onChoose(p, offer)}
+                  onRemove={onRemove}
                   comparing={compare.includes(p.contentId)}
                   onCompare={() => toggleCompare(p.contentId)}
                 />

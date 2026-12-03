@@ -213,7 +213,7 @@ export default function PcBuilderPage() {
             {step === "extras" ? (
               <ExtrasStep extras={draft.extras} custom={draft.custom} onAdd={pc.addExtra} onQty={pc.setExtraQty} onRemove={pc.removeExtra} onAddCustom={pc.addCustom} onRemoveCustom={pc.removeCustom} />
             ) : step === "review" ? (
-              <ReviewStep parts={draft.parts} offers={offers} extras={draft.extras} custom={custom} onOffer={pc.setOffer} onQty={pc.setQty} onGo={go} />
+              <ReviewStep parts={draft.parts} offers={offers} extras={draft.extras} custom={custom} onOffer={pc.setOffer} onQty={pc.setQty} onRemove={pc.remove} onRemoveExtra={pc.removeExtra} onRemoveCustom={pc.removeCustom} onGo={go} />
             ) : (
               <PartsStep
                 step={step}
@@ -221,6 +221,7 @@ export default function PcBuilderPage() {
                 qty={qty}
                 chosen={draft.parts[step]}
                 onChoose={(part, offer) => { pc.choose(step, part, offer); if (!offer) next(step); }}
+                onRemove={() => pc.remove(step)}
                 onSkip={() => next(step)}
               />
             )}
@@ -244,6 +245,7 @@ export default function PcBuilderPage() {
             split={draft.split}
             onSplit={(s) => pc.setMeta({ split: s })}
             onGo={go}
+            onRemove={pc.remove}
             onQuote={(margin) => void createQuote(margin)}
             canSetMargin={manager}
             onCart={addToCart}

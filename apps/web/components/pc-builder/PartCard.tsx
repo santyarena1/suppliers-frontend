@@ -12,7 +12,7 @@ const LEVEL_TEXT: Record<Level, string> = { ok: "text-emerald-300", warn: "text-
 
 /** Un producto del paso: foto, datos clave, compatibilidad y dónde comprarlo. */
 export default function PartCard({
-  step, part, verdictLevel, verdictText, selected, selectedOffer, onChoose, comparing, onCompare,
+  step, part, verdictLevel, verdictText, selected, selectedOffer, onChoose, onRemove, comparing, onCompare,
 }: {
   step: PcStep;
   part: PcPart;
@@ -21,6 +21,8 @@ export default function PartCard({
   selected: boolean;
   selectedOffer: string | null;
   onChoose: (offer: string | null) => void;
+  /** Saca la pieza del armado (solo si está elegida). */
+  onRemove?: () => void;
   /** Está en la comparación. */
   comparing?: boolean;
   onCompare?: () => void;
@@ -106,13 +108,13 @@ export default function PartCard({
 
         <button
           type="button"
-          disabled={blocked || !best}
-          onClick={() => onChoose(null)}
+          disabled={selected ? !onRemove : blocked || !best}
+          onClick={() => (selected ? onRemove?.() : onChoose(null))}
           className={`mt-1 h-8 rounded-lg border text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-            selected ? "border-brand-500 text-white" : "border-surface-700 text-surface-200 hover:border-brand-500 hover:text-white"
+            selected ? "border-brand-500 text-white hover:border-red-400 hover:text-red-300" : "border-surface-700 text-surface-200 hover:border-brand-500 hover:text-white"
           }`}
         >
-          {selected ? "Elegido" : blocked ? "No es compatible" : "Elegir"}
+          {selected ? "Quitar del armado" : blocked ? "No es compatible" : "Elegir"}
         </button>
       </div>
     </article>

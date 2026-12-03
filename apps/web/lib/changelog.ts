@@ -26,6 +26,14 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.38.2",
+    date: "2026-12-03",
+    title: "Armador de PC: sacar una pieza con un clic",
+    changes: [
+      { kind: "fixed", text: "Ya podés sacar una pieza que elegiste: con la X al lado de cada pieza en «Tu armado» y en la revisión, o con «Quitar del armado» en la tarjeta del producto. En la revisión también sacás los extras y las líneas libres." },
+    ],
+  },
+  {
     version: "2.38.1",
     date: "2026-12-03",
     title: "Armador de PC: el armado automático, en pausa",

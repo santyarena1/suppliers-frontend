@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageOff } from "lucide-react";
+import { ImageOff, X } from "lucide-react";
 import type { ProductDTO } from "@/lib/api";
 import { proxyImg } from "@/lib/format";
 import { DistName, OfferPicker } from "./Dist";
@@ -9,7 +9,7 @@ import { PART_STEPS, inStock, offerKey, useOfferPricer, type ChosenPart, type Cu
 
 /** Revisión final: todas las líneas, de qué distribuidor sale cada una y los chequeos. */
 export default function ReviewStep({
-  parts, offers, extras, custom, onOffer, onQty, onGo,
+  parts, offers, extras, custom, onOffer, onQty, onRemove, onRemoveExtra, onRemoveCustom, onGo,
 }: {
   parts: Partial<Record<PcStep, ChosenPart>>;
   offers: Partial<Record<PcStep, ProductDTO | null>>;
@@ -17,6 +17,9 @@ export default function ReviewStep({
   custom: CustomLine[];
   onOffer: (step: PcStep, key: string) => void;
   onQty: (step: PcStep, qty: number) => void;
+  onRemove: (step: PcStep) => void;
+  onRemoveExtra: (key: string) => void;
+  onRemoveCustom: (id: string) => void;
   onGo: (step: PcStep) => void;
 }) {
   const price = useOfferPricer();
@@ -45,6 +48,7 @@ export default function ReviewStep({
               <th className="px-3 py-2.5 font-semibold">Distribuidor</th>
               <th className="px-3 py-2.5 font-semibold">Cant.</th>
               <th className="px-3 py-2.5 text-right font-semibold">Precio</th>
+              <th className="w-10 px-2 py-2.5"><span className="sr-only">Quitar</span></th>
             </tr>
           </thead>
           <tbody>
@@ -68,6 +72,7 @@ export default function ReviewStep({
                     </span>
                   </td>
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums text-white">{p ? p.label : "—"}</td>
+                  <td className="px-2 py-2.5 text-right"><button type="button" aria-label={`Quitar ${STEP_LABEL[s]}`} title="Quitar del armado" onClick={() => onRemove(s)} className="rounded-md p-1.5 text-surface-500 hover:bg-surface-800 hover:text-red-300"><X className="h-4 w-4" /></button></td>
                 </tr>
               );
             })}
@@ -80,6 +85,7 @@ export default function ReviewStep({
                   <td className="px-3 py-2.5"><DistName provider={e.product.provider} sub="del catálogo" /></td>
                   <td className="px-3 py-2.5 font-mono">{e.qty}</td>
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums text-white">{p ? p.label : "—"}</td>
+                  <td className="px-2 py-2.5 text-right"><button type="button" aria-label={`Quitar ${e.product.name}`} title="Quitar del armado" onClick={() => onRemoveExtra(offerKey(e.product))} className="rounded-md p-1.5 text-surface-500 hover:bg-surface-800 hover:text-red-300"><X className="h-4 w-4" /></button></td>
                 </tr>
               );
             })}
@@ -90,6 +96,7 @@ export default function ReviewStep({
                 <td className="px-3 py-2.5 text-xs text-surface-500">Solo en el presupuesto</td>
                 <td className="px-3 py-2.5 font-mono">{c.qty}</td>
                 <td className="px-3 py-2.5 text-right font-mono tabular-nums text-white">$ {Math.round(c.unitFinalPrice).toLocaleString("es-AR")}</td>
+                <td className="px-2 py-2.5 text-right">{c.id !== "labor" && <button type="button" aria-label={`Quitar ${c.name}`} title="Quitar del armado" onClick={() => onRemoveCustom(c.id)} className="rounded-md p-1.5 text-surface-500 hover:bg-surface-800 hover:text-red-300"><X className="h-4 w-4" /></button>}</td>
               </tr>
             ))}
           </tbody>

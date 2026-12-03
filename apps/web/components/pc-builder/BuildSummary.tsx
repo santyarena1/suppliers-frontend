@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ImageOff } from "lucide-react";
+import { Check, ImageOff, X } from "lucide-react";
 import type { ProductDTO } from "@/lib/api";
 import { formatARS, formatUSD, proxyImg } from "@/lib/format";
 import { usePrefs } from "@/lib/prefs";
@@ -52,7 +52,7 @@ export function money(amount: number, currency: string) {
 
 /** Resumen fijo del armado: piezas, compatibilidad, consumo y total. */
 export default function BuildSummary({
-  build, qty, parts, offers, extras, custom, totals, split, onSplit, onGo, onQuote, onCart, busy, labor, laborOn, onLabor, canSetMargin = true,
+  build, qty, parts, offers, extras, custom, totals, split, onSplit, onGo, onRemove, onQuote, onCart, busy, labor, laborOn, onLabor, canSetMargin = true,
 }: {
   build: Build;
   qty: Qty;
@@ -64,6 +64,8 @@ export default function BuildSummary({
   split: "cheap" | "few";
   onSplit: (s: "cheap" | "few") => void;
   onGo: (s: StepId) => void;
+  /** Saca una pieza del armado. */
+  onRemove: (s: PcStep) => void;
   /** `margin`: porcentaje de ganancia propio sobre el costo; null = el margen de venta configurado en el sistema. */
   onQuote: (margin: number | null) => void;
   onCart: () => void;
@@ -119,8 +121,8 @@ export default function BuildSummary({
             const p = o ? price(o) : null;
             const img = c ? c.part.image ?? c.part.offers.find((x) => x.imageUrl)?.imageUrl ?? null : null;
             return (
-              <li key={s} className="border-b border-surface-800/70">
-                <button type="button" onClick={() => onGo(s)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-800/50">
+              <li key={s} className="group/row relative border-b border-surface-800/70">
+                <button type="button" onClick={() => onGo(s)} className={`flex w-full items-center gap-3 py-2.5 pl-4 text-left hover:bg-surface-800/50 ${c ? "pr-11" : "pr-4"}`}>
                   <span className="relative flex h-10 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-white">
                     {img ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -140,6 +142,11 @@ export default function BuildSummary({
                     </span>
                   )}
                 </button>
+                {c && (
+                  <button type="button" onClick={() => onRemove(s)} aria-label={`Quitar ${STEP_LABEL[s]}`} title="Quitar del armado" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-surface-500 hover:bg-surface-800 hover:text-red-300">
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
               </li>
             );
           })}
