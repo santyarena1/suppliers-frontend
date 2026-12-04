@@ -4600,7 +4600,33 @@ export interface BrandAvailabilityItem {
   state: BrandItemState | null;
   incomingAt: string | null;
   notes: string | null;
+  /** Catálogo importado por la marca. */
+  category?: string | null;
+  groupName?: string | null;
+  isNew?: boolean;
+  details?: BrandItemDetails | null;
   distributors: BrandAvailabilityDistributor[];
+}
+
+/** Ficha de un producto de la marca. */
+export interface BrandItemDetails {
+  description?: string | null;
+  specs?: string[];
+  technical?: { label: string; value: string }[];
+  officialUrl?: string | null;
+  sheetUrl?: string | null;
+  videoId?: string | null;
+}
+
+/** Un producto del catálogo que importa la marca (se identifica por código de fábrica). */
+export interface BrandImportItem {
+  partNumber: string;
+  name: string;
+  category?: string | null;
+  group?: string | null;
+  isNew?: boolean;
+  incomingAt?: string | null;
+  details?: BrandItemDetails;
 }
 
 export interface BrandItemsView {
@@ -4627,6 +4653,9 @@ export const brandItemsApi = {
     data: Partial<{ name: string; referencePrice: number | null; currency: string; state: BrandItemState | null; incomingAt: string | null; notes: string | null; active: boolean }>
   ) => api.put<BrandItemsView>(`/my/brand/items/${id}`, data),
   remove: (id: string) => api.delete<BrandItemsView>(`/my/brand/items/${id}`),
+  /** Importa el catálogo: crea o actualiza por código y vincula solo con los distribuidores. */
+  importCatalog: (items: BrandImportItem[]) =>
+    api.post<BrandItemsView & { created: number; updated: number; linked: number }>("/my/brand/items/import", { items }),
   addLink: (id: string, sku: { provider: string; externalId: string }) =>
     api.post<BrandItemsView>(`/my/brand/items/${id}/links`, sku),
   setManualLevel: (linkId: string, manualLevel: BrandStockLevel | null) =>

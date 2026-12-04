@@ -1477,3 +1477,14 @@ pedido (carrito de NODO) no sirven como costo real de un pedido en esquema.
   - descuentos: `{ provider, general, rules[], categories: {label, products}[], brands: {label, products}[] }`
 - **Estado**: IMPLEMENTADO
 - **Notas**: cada local elegido es un proveedor por lista `LIST_RETAIL_*` sin dueño (tabla `RetailSupplier`), fuera del directorio y de la búsqueda de proveedores. Su catálogo se copia del scrapeo como lista base (precio publicado = finalPrice con IVA 21 %, ARS) y se refresca cada hora si el local cambió. El descuento se aplica al leer: marca > categoría > general (`TenantLink.discountPercent`). Link de Compra Gamer: `https://compragamer.com/carro-compras?listado_prod=cant-idProducto,...`.
+
+## Marcas: importar catálogo con fichas (2026-12-04)
+
+### [FEATURE] Importar catálogo de la marca
+- **Método**: POST
+- **Ruta**: /my/brand/items/import
+- **Auth**: Bearer token requerido (organización BRAND con permiso `brand.manage`)
+- **Body / Params**: `{ items: { partNumber, name, category?, group?, isNew?, incomingAt? (YYYY-MM-DD), details?: { description?, specs?: string[], technical?: {label, value}[], officialUrl?, sheetUrl?, videoId? } }[] }` (hasta 500 por pedido)
+- **Respuesta esperada**: la vista de `GET /my/brand/items` más `{ created, updated, linked }`
+- **Estado**: IMPLEMENTADO
+- **Notas**: crea o actualiza cada producto por código de fábrica (normalizado) y lo vincula con los códigos de la marca en los distribuidores que tengan ese mismo código (`ProviderSyncCache` filtrado por los nombres de la marca; nunca códigos de otra marca). Si el producto no tiene foto, toma la del distribuidor. `GET /my/brand/items`, `GET /my/brands/:linkId` y la vista pública suman a cada ítem `category`, `groupName`, `isNew` y `details`.

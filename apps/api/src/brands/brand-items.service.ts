@@ -45,7 +45,55 @@ export interface AvailabilityItem {
   state: BrandItemState | null;
   incomingAt: string | null;
   notes: string | null;
+  category: string | null;
+  groupName: string | null;
+  isNew: boolean;
+  details: BrandItemDetails | null;
   distributors: AvailabilityDistributor[];
+}
+
+/** Ficha del producto (catálogo importado por la marca). */
+export interface BrandItemDetails {
+  description?: string | null;
+  specs?: string[];
+  technical?: { label: string; value: string }[];
+  officialUrl?: string | null;
+  sheetUrl?: string | null;
+  videoId?: string | null;
+}
+
+export interface ImportItem {
+  partNumber: string;
+  name: string;
+  category?: string | null;
+  group?: string | null;
+  isNew?: boolean;
+  incomingAt?: string | null;
+  details?: BrandItemDetails;
+}
+
+/** Solo letras y números, en mayúscula: así se comparan los códigos de fábrica. */
+export function normPartNumber(value: string | null | undefined): string {
+  return (value ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+/** Solo links http(s): lo demás no se guarda. */
+function safeUrl(value: string | null | undefined): string | null {
+  const v = value?.trim();
+  return v && /^https?:\/\//i.test(v) ? v : null;
+}
+
+function cleanDetails(d: BrandItemDetails | undefined): BrandItemDetails | null {
+  if (!d) return null;
+  const out: BrandItemDetails = {
+    description: d.description?.trim() || null,
+    specs: (d.specs ?? []).map((x) => x.trim()).filter(Boolean),
+    technical: (d.technical ?? []).filter((r) => r.label?.trim() && r.value?.trim()),
+    officialUrl: safeUrl(d.officialUrl),
+    sheetUrl: safeUrl(d.sheetUrl),
+    videoId: d.videoId && /^[\w-]{6,20}$/.test(d.videoId) ? d.videoId : null,
+  };
+  return out;
 }
 
 export interface StockSettingsView extends StockSettings {
@@ -161,6 +209,99 @@ export class BrandItemsService {
       )
     );
     return this.brandView(tenant);
+  }
+
+  /**
+   * Importa el catálogo de la marca: crea o actualiza cada producto por su código
+   * de fábrica y lo vincula solo con los códigos de la marca en los distribuidores
+   * que tengan ese mismo código. Nunca vincula códigos de otra marca.
+   */
+  async importItems(tenant: TenantContext, rows: ImportItem[]) {
+    this.assertBrand(tenant, true);
+    const incoming = new Map<string, ImportItem>();
+    for (const row of rows) {
+      const pn = normPartNumber(row.partNumber);
+      if (pn.length >= 4 && row.name?.trim()) incoming.set(pn, row);
+    }
+    if (incoming.size === 0) throw new BadRequestException("No hay productos con código para importar");
+
+    const [existing, names] = await Promise.all([
+      this.prisma.brandItem.findMany({
+        where: { tenantId: tenant.tenantId },
+        select: { id: true, partNumber: true, imageUrl: true, links: { select: { provider: true, externalId: true } } },
+      }),
+      brandMatchNames(this.prisma, tenant.tenantId),
+    ]);
+    const byPn = new Map(existing.filter((i) => i.partNumber).map((i) => [normPartNumber(i.partNumber), i]));
+
+    // Códigos de la marca en los distribuidores, por código de fábrica.
+    const skusByPn = new Map<string, { provider: string; externalId: string; imageUrl: string | null }[]>();
+    if (names.length > 0) {
+      const skus = await this.prisma.providerSyncCache.findMany({
+        where: { OR: names.map((name) => ({ brand: { equals: name, mode: "insensitive" as const } })) },
+        select: { provider: true, externalId: true, name: true, partNumber: true, sku: true, imageUrl: true },
+        take: 5000,
+      });
+      const pns = [...incoming.keys()];
+      for (const sku of skus) {
+        const exact = [normPartNumber(sku.partNumber), normPartNumber(sku.sku)].filter((v) => v.length >= 4);
+        const inName = normPartNumber(sku.name);
+        const pn = pns.find((p) => exact.includes(p)) ?? pns.find((p) => p.length >= 8 && inName.includes(p));
+        if (!pn) continue;
+        const list = skusByPn.get(pn) ?? [];
+        list.push({ provider: sku.provider, externalId: sku.externalId, imageUrl: sku.imageUrl });
+        skusByPn.set(pn, list);
+      }
+    }
+
+    const last = await this.prisma.brandItem.aggregate({ where: { tenantId: tenant.tenantId }, _max: { position: true } });
+    let position = (last._max.position ?? 0) + 1;
+    let created = 0;
+    let updated = 0;
+    let linked = 0;
+    for (const [pn, row] of incoming) {
+      const skus = skusByPn.get(pn) ?? [];
+      const details = cleanDetails(row.details);
+      const incomingAt = row.incomingAt && !Number.isNaN(Date.parse(row.incomingAt)) ? new Date(row.incomingAt) : null;
+      const data = {
+        name: row.name.trim(),
+        category: row.category?.trim() || null,
+        groupName: row.group?.trim() || null,
+        isNew: Boolean(row.isNew),
+        details: details === null ? Prisma.JsonNull : (details as Prisma.InputJsonValue),
+        incomingAt,
+      };
+      const image = skus.find((s) => s.imageUrl)?.imageUrl ?? null;
+      const current = byPn.get(pn);
+      if (current) {
+        const have = new Set(current.links.map((l) => key(l.provider, l.externalId)));
+        const missing = skus.filter((s) => !have.has(key(s.provider, s.externalId)));
+        await this.prisma.brandItem.update({
+          where: { id: current.id },
+          data: {
+            ...data,
+            ...(current.imageUrl ? {} : { imageUrl: image }),
+            ...(missing.length ? { links: { create: dedupeSkus(missing).map((s) => ({ provider: s.provider, externalId: s.externalId })) } } : {}),
+          },
+        });
+        updated++;
+        linked += missing.length;
+      } else {
+        await this.prisma.brandItem.create({
+          data: {
+            tenantId: tenant.tenantId,
+            partNumber: row.partNumber.trim(),
+            imageUrl: image,
+            position: position++,
+            ...data,
+            links: { create: dedupeSkus(skus).map((s) => ({ provider: s.provider, externalId: s.externalId })) },
+          },
+        });
+        created++;
+        linked += skus.length;
+      }
+    }
+    return { created, updated, linked, ...(await this.brandView(tenant)) };
   }
 
   async updateItem(
@@ -360,6 +501,10 @@ export class BrandItemsService {
         state: item.state,
         incomingAt: item.incomingAt?.toISOString() ?? null,
         notes: audience.kind === "brand" ? item.notes : null,
+        category: item.category,
+        groupName: item.groupName,
+        isNew: item.isNew,
+        details: (item.details as BrandItemDetails | null) ?? null,
         distributors,
       };
     });

@@ -18,6 +18,8 @@ import { BrandUpcoming } from "@/components/brands/BrandUpcoming";
 import { BrandHero, type HeroStat } from "@/components/brands/landing/BrandHero";
 import { BrandSection, CountTag, SectionEmpty, SURFACE } from "@/components/brands/landing/Section";
 import { StockMatrix } from "@/components/brands/landing/StockMatrix";
+import { BrandCatalog, hasCatalog } from "@/components/brands/landing/BrandCatalog";
+import { brandThemeStyle, hasBrandSurface } from "@/lib/brand-theme";
 import { bestStatus, isAvailabilityList } from "@/lib/brand-stock";
 import { SIGNAL_LIGHT_DOT, SIGNAL_LIGHT_LABELS } from "@/lib/brand-lights";
 import { NEWS_KIND_LABELS, formatNewsDate } from "@/lib/news";
@@ -103,6 +105,10 @@ export function BrandSpaceLanding({
     heroUrl: string | null;
     headline: string | null;
     about: string | null;
+    /** Estética de la marca (Mi página): tiñe todo el espacio. */
+    backgroundColor?: string | null;
+    textColor?: string | null;
+    fontFamily?: string | null;
   };
   contact: Contact;
   products?: LandingProducts;
@@ -157,7 +163,12 @@ export function BrandSpaceLanding({
   }
 
   return (
-    <div className="bg-surface-950 text-white" onClick={onLandingClick}>
+    <div
+      data-brand-space
+      className={`bg-surface-950 text-white ${hasBrandSurface(theme) ? "brand-space-themed" : ""}`}
+      style={brandThemeStyle({ primaryColor: accent, ...theme })}
+      onClick={onLandingClick}
+    >
       <BrandHero
         name={name}
         accent={accent}
@@ -196,7 +207,7 @@ export function BrandSpaceLanding({
                 }}
                 className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm text-surface-300 transition-colors hover:bg-white/[0.05] hover:text-white"
               >
-                {SECTION_LABEL[k]}
+                {k === "productos" && isAvailabilityList(products) && hasCatalog(products) ? "Catálogo" : SECTION_LABEL[k]}
                 {!filled[k] && hub && <Clock className="h-3.5 w-3.5 text-amber-300/80" aria-label="Pendiente" />}
               </a>
             ))}
@@ -322,11 +333,13 @@ export function ProductsSection({
     <BrandSection
       id="productos"
       index={index}
-      title={availability ? "Semáforo de stock" : "Productos"}
+      title={availability && hasCatalog(products) ? "Catálogo" : availability ? "Semáforo de stock" : "Productos"}
       description={
-        availability
-          ? `Cuánto stock hay de cada producto de ${name} en cada distribuidor, y su precio de referencia.`
-          : `Productos de ${name}.`
+        availability && hasCatalog(products)
+          ? `Todos los productos de ${name}, con su ficha y el stock en cada distribuidor.`
+          : availability
+            ? `Cuánto stock hay de cada producto de ${name} en cada distribuidor, y su precio de referencia.`
+            : `Productos de ${name}.`
       }
       aside={ready ? <CountTag n={products.length} label="productos" /> : null}
     >
@@ -339,6 +352,8 @@ export function ProductsSection({
             </Link>
           )}
         </SectionEmpty>
+      ) : availability && hasCatalog(products) ? (
+        <BrandCatalog items={products} audience={hub ? "client" : "public"} />
       ) : availability ? (
         <StockMatrix items={products} audience={hub ? "client" : "public"} />
       ) : (

@@ -26,6 +26,15 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.40.0",
+    date: "2026-12-04",
+    title: "Espacios de marca con su estética y catálogo completo",
+    changes: [
+      { kind: "new", text: "Las marcas pueden importar su catálogo: cada producto con descripción, especificaciones, links a la ficha oficial y fecha de llegada, vinculado solo con sus distribuidores." },
+      { kind: "improved", text: "El espacio de cada marca toma sus colores y su tipografía en toda la página, y su catálogo se ve por categoría con la ficha de cada producto." },
+    ],
+  },
+  {
     version: "2.39.0",
     date: "2026-12-03",
     title: "Sistemas de gestión comprobados",

@@ -1469,6 +1469,13 @@ model BrandItem {
   state          BrandItemState?
   incomingAt     DateTime?
   notes          String?
+  /// Categoría y grupo del catálogo de la marca (p. ej. "Gabinetes y accesorios" / "Compactos").
+  category       String?
+  groupName      String?
+  /// Lanzamiento reciente: se marca "Nuevo" en el espacio de la marca.
+  isNew          Boolean         @default(false)
+  /// Ficha: { description, specs: string[], technical: {label,value}[], officialUrl, sheetUrl, videoId }.
+  details        Json?
   position       Int             @default(0)
   active         Boolean         @default(true)
   createdAt      DateTime        @default(now())

@@ -32,6 +32,7 @@ import {
   UpdateBrandItemDto,
   UpdateBrandItemLinkDto,
   UpdateBrandStockSettingsDto,
+  ImportBrandItemsDto,
 } from "./dto/brand-items.dto";
 import {
   CreateBrandActionStatusDto,
@@ -78,6 +79,12 @@ export class BrandPanelController {
   @Post("items")
   createItems(@CurrentTenant() tenant: TenantContext, @Body() dto: CreateBrandItemsDto) {
     return this.items.createItems(tenant, dto.items);
+  }
+
+  /** Importa el catálogo de la marca (crea o actualiza por código y vincula con los distribuidores). */
+  @Post("items/import")
+  importItems(@CurrentTenant() tenant: TenantContext, @Body() dto: ImportBrandItemsDto) {
+    return this.items.importItems(tenant, dto.items);
   }
 
   @Put("items/:id")

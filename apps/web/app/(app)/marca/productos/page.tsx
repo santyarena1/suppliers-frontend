@@ -15,6 +15,7 @@ import { STOCK_STATUS_DOT, STOCK_STATUS_LABEL, bestStatus } from "@/lib/brand-st
 import { StockLegend } from "@/components/brands/BrandAvailability";
 import { StockSettingsPanel } from "@/components/brands/admin/StockSettingsPanel";
 import { SuggestionsPanel } from "@/components/brands/admin/SuggestionsPanel";
+import { ImportCatalogPanel } from "@/components/brands/admin/ImportCatalogPanel";
 import { BrandItemRow, type BrandItemActions } from "@/components/brands/admin/BrandItemRow";
 
 const SUMMARY: BrandSemaphoreStatus[] = ["HIGH", "MEDIUM", "LOW", "NONE", "INCOMING", "UNKNOWN"];
@@ -176,6 +177,15 @@ export default function BrandProductosPage() {
                 canWrite={view.canWrite}
                 publicUrl={publicUrl}
                 onSave={saveSettings}
+              />
+
+              <ImportCatalogPanel
+                canWrite={view.canWrite}
+                onDone={(next, text) => {
+                  setView(next);
+                  setAviso({ ok: true, text });
+                  loadSuggestions().catch(() => undefined);
+                }}
               />
 
               <SuggestionsPanel suggestions={suggestions} canWrite={view.canWrite} onAdd={addSuggested} />
