@@ -35,6 +35,7 @@ import { PlatformContentModule } from "./platform-content/platform-content.modul
 import { AdsModule } from "./ads/ads.module";
 import { BrandsModule } from "./brands/brands.module";
 import { TgsModule } from "./tgs/tgs.module";
+import { CmCatalogModule } from "./cm-catalog/cm-catalog.module";
 import { NewsModule } from "./news/news.module";
 import { ListImportModule } from "./list-import/list-import.module";
 import { StorefrontModule } from "./storefront/storefront.module";
@@ -86,6 +87,7 @@ import { EnrichmentModule } from "./enrichment/enrichment.module";
     AdsModule,
     BrandsModule,
     TgsModule,
+    CmCatalogModule,
     NewsModule,
     ListImportModule,
     StorefrontModule,
