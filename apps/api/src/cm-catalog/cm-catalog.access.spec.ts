@@ -3,14 +3,18 @@ import type { TgsAccessService } from "../tgs/tgs.access";
 import type { TenantContext } from "../tenants/tenant-context.service";
 
 const tenant = (over: Partial<TenantContext>) =>
-  ({ tenantId: "t", tenantName: "Comercio", tenantType: "RETAILER", ...over }) as TenantContext;
+  ({ tenantId: "t", commercialTenantId: "t", tenantName: "Comercio", tenantType: "RETAILER", ...over }) as TenantContext;
 
 describe("CmCatalogAccessService", () => {
-  const tgs = { isAllowed: jest.fn(async (t: TenantContext | null) => t?.tenantId === "tgs") } as unknown as TgsAccessService;
+  const tgs = { allowedTenantId: jest.fn(async () => "tgs") } as unknown as TgsAccessService;
   const access = new CmCatalogAccessService(tgs);
 
   it("deja pasar al comercio de testuser1", async () => {
     expect(await access.isAllowed(tenant({ tenantId: "tgs" }))).toBe(true);
+  });
+
+  it("deja pasar a testuser, que espeja a testuser1", async () => {
+    expect(await access.isAllowed(tenant({ tenantId: "espejo", commercialTenantId: "tgs" }))).toBe(true);
   });
 
   it("deja pasar a la cuenta de marca Cooler Master", async () => {

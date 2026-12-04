@@ -17,7 +17,9 @@ export class CmCatalogAccessService {
   async isAllowed(tenant: TenantContext | null | undefined): Promise<boolean> {
     if (!tenant) return false;
     if (tenant.tenantType === "BRAND" && COOLER_MASTER_NAME.test(tenant.tenantName ?? "")) return true;
-    return this.tgs.isAllowed(tenant);
+    // testuser espeja a testuser1 (commercialTenantId): los dos lo ven.
+    const allowed = await this.tgs.allowedTenantId();
+    return Boolean(allowed && (tenant.tenantId === allowed || tenant.commercialTenantId === allowed));
   }
 
   async assertAllowed(tenant: TenantContext): Promise<void> {
