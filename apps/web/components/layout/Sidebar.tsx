@@ -11,7 +11,6 @@ import { useCart } from "@/lib/cart";
 import { invalidateMyModules, useMyModules, useMyPermissions } from "@/lib/permissions";
 import { useSellerSession } from "@/lib/sale-price";
 import { invalidateTgsEnabled, useTgsEnabled } from "@/lib/tgs";
-import { useCmCatalogEnabled } from "@/lib/cm-catalog";
 import { useResults } from "@/lib/results";
 import { type Provider } from "@/lib/api";
 import { DOT_CLASS, providerDotTitle, providerDotTone } from "@/lib/providerDot";
@@ -73,7 +72,6 @@ export default function Sidebar({ mobileOpen, onCloseMobile }: Props) {
   const myModules = useMyModules();
   const myPermissions = useMyPermissions();
   const sistemaTgs = useTgsEnabled();
-  const coolerMaster = useCmCatalogEnabled();
   const { isSeller, sellerMode } = useSellerSession();
   const { clearResults } = useResults();
   const { providers: myProviders } = useMyProviders();
@@ -117,11 +115,10 @@ export default function Sidebar({ mobileOpen, onCloseMobile }: Props) {
         permissions: myPermissions,
         isSuperadmin: user?.role === "ROLE_ADMIN",
         sistemaTgs,
-        coolerMaster,
         seller: isSeller,
         sellerMode,
       }),
-    [user?.role, myModules, myPermissions, tenant?.type, tenant?.role, sistemaTgs, coolerMaster, isSeller, sellerMode],
+    [user?.role, myModules, myPermissions, tenant?.type, tenant?.role, sistemaTgs, isSeller, sellerMode],
   );
 
   const pinned = items.filter((item) => !item.section);

@@ -53,8 +53,7 @@ export type NavItemId =
   | "settings"
   | "subscription"
   | "admin"
-  | "sistema-tgs"
-  | "cooler-master";
+  | "sistema-tgs";
 
 export interface NavItemDef {
   id: NavItemId;
@@ -76,8 +75,6 @@ export interface NavItemDef {
   section?: NavSectionId;
   /** Solo el tenant de testuser1 (SISTEMA TGS). Fail-closed en el menú. */
   requiresSistemaTgs?: boolean;
-  /** Solo testuser1 y la cuenta de marca Cooler Master (prueba). Fail-closed. */
-  requiresCoolerMaster?: boolean;
   /** Compra al distribuidor (costos): el vendedor en modo vendedor no lo ve. */
   buyingOnly?: boolean;
   /** Solo con modo vendedor en el plan (presupuestos). */
@@ -113,13 +110,6 @@ export const NAV_ITEMS: NavItemDef[] = [
     label: "SISTEMA TGS",
     icon: Gamepad2,
     requiresSistemaTgs: true,
-  },
-  {
-    id: "cooler-master",
-    href: "/cooler-master",
-    label: "Cooler Master",
-    icon: Boxes,
-    requiresCoolerMaster: true,
   },
 
   {
@@ -321,7 +311,6 @@ export interface NavContext {
   permissions?: ReadonlySet<string> | null;
   isSuperadmin?: boolean;
   sistemaTgs?: boolean;
-  coolerMaster?: boolean;
   /** Vendedor en modo vendedor (no ve costos): sin carrito, pedidos ni proveedores. */
   seller?: boolean;
   /** El plan del comercio tiene modo vendedor. */
@@ -342,7 +331,6 @@ export function findActiveNavId(items: NavItemDef[], pathname: string): NavItemI
 
 export function canSeeNavItem(item: NavItemDef, ctx: NavContext): boolean {
   if (item.requiresSistemaTgs && !ctx.sistemaTgs) return false;
-  if (item.requiresCoolerMaster && !ctx.coolerMaster) return false;
   if (item.buyingOnly && ctx.seller) return false;
   if (item.requiresSellerMode && !ctx.sellerMode) return false;
 
