@@ -30,7 +30,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-05",
     title: "Masnet e Invid: conexión corregida",
     changes: [
-      { kind: "fix", text: "Masnet ya trae el catálogo aunque el User ID se haya cargado solo con los números (sin «api-»)." },
+      { kind: "fixed", text: "Masnet ya trae el catálogo aunque el User ID se haya cargado solo con los números (sin «api-»)." },
       { kind: "improved", text: "Si Invid no acepta la cuenta, NODO avisa que el usuario tiene que ser el CUIT (11 números, sin guiones) en vez de un error técnico." },
     ],
   },
