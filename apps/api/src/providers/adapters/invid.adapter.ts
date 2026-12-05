@@ -122,6 +122,16 @@ export class InvidAdapter implements ProviderAdapter {
       throw new BadGatewayException(`Invid no devolvió la lista de precios: ${body.slice(0, 300)}`);
     }
 
+    // El Excel es un .xlsx (zip, empieza con "PK"). Si Invid devuelve su página web,
+    // no aceptó el login: la sesión no quedó abierta.
+    if (buffer.subarray(0, 2).toString("latin1") !== "PK" && /<html|<!doctype/i.test(buffer.subarray(0, 512).toString("latin1"))) {
+      throw new BadGatewayException(
+        /^\d{11}$/.test(username.trim())
+          ? "Invid no aceptó el usuario o la contraseña. Revisalos en Proveedores → Invid."
+          : "Invid no aceptó el usuario: tiene que ser el CUIT (11 números, sin guiones). Corregilo en Proveedores → Invid."
+      );
+    }
+
     let rows: unknown[][];
     try {
       const workbook = XLSX.read(buffer, { type: "buffer" });

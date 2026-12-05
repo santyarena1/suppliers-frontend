@@ -26,6 +26,15 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.40.1",
+    date: "2026-12-05",
+    title: "Masnet e Invid: conexión corregida",
+    changes: [
+      { kind: "fix", text: "Masnet ya trae el catálogo aunque el User ID se haya cargado solo con los números (sin «api-»)." },
+      { kind: "improved", text: "Si Invid no acepta la cuenta, NODO avisa que el usuario tiene que ser el CUIT (11 números, sin guiones) en vez de un error técnico." },
+    ],
+  },
+  {
     version: "2.40.0",
     date: "2026-12-04",
     title: "Espacios de marca con su estética y catálogo completo",

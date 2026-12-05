@@ -7,6 +7,7 @@ import {
   parseMasnetCsv,
   parseMasnetStock,
   masnetShouldRetry,
+  parseMasnetCredentials,
 } from "./masnet.adapter";
 
 const HEADER = MASNET_CSV_COLUMNS.join(",");
@@ -156,5 +157,16 @@ describe("masnetShouldRetry", () => {
     expect(masnetShouldRetry({ response: { status: 401 } })).toBe(false);
     expect(masnetShouldRetry({ response: { status: 403 } })).toBe(false);
     expect(masnetShouldRetry({ response: { status: 429 } })).toBe(false);
+  });
+});
+
+describe("credenciales y errores de la API de Masnet", () => {
+  it("agrega el prefijo api- cuando el User ID son solo números", () => {
+    expect(parseMasnetCredentials({ user_id: " 12345 ", token: "t" }).userId).toBe("api-12345");
+    expect(parseMasnetCredentials({ user_id: "api-12345", token: "t" }).userId).toBe("api-12345");
+  });
+
+  it("muestra el error JSON de Masnet en vez de decir que cambió el formato", () => {
+    expect(() => parseMasnetCsv('{\n  "code": "400",\n  "message": "Bad Request"\n}')).toThrow(/Masnet rechazó el pedido \(400 Bad Request\)/);
   });
 });

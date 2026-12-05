@@ -32,9 +32,18 @@ export interface MasnetCredentials {
   token: string;
 }
 
+/**
+ * Masnet espera el User ID con el prefijo «api-» (api-12345). Si el comercio cargó
+ * solo los números, Masnet responde 400 Bad Request: se agrega el prefijo.
+ */
+export function normalizeMasnetUserId(raw: string): string {
+  const id = raw.trim();
+  return /^\d+$/.test(id) ? `api-${id}` : id;
+}
+
 export function parseMasnetCredentials(raw: Record<string, string>): MasnetCredentials {
   return {
-    userId: (raw.user_id ?? raw.userId ?? raw.usuario ?? "").trim(),
+    userId: normalizeMasnetUserId(raw.user_id ?? raw.userId ?? raw.usuario ?? ""),
     token: (raw.token ?? raw.api_token ?? "").trim(),
   };
 }
@@ -141,6 +150,17 @@ export function looksLikeHtml(body: string): boolean {
 
 /** Parsea y valida el CSV entero. Tira con un mensaje claro si no sirve. */
 export function parseMasnetCsv(body: string): MasnetRow[] {
+  // Los errores de la API llegan como JSON ({ code, message }), no como CSV.
+  if (body.trimStart().startsWith("{")) {
+    let message = "";
+    try {
+      const json = JSON.parse(body) as { message?: unknown; code?: unknown };
+      message = [json.code, json.message].filter((v) => v != null && v !== "").join(" ");
+    } catch {
+      message = body.trim().slice(0, 120);
+    }
+    throw new BadGatewayException(`Masnet rechazó el pedido${message ? ` (${message})` : ""}. Revisá el User ID (api-12345) y el token.`);
+  }
   if (looksLikeHtml(body)) {
     throw new BadGatewayException("Masnet no devolvió el CSV del catálogo (respuesta vacía o página de error). Revisá User ID y token.");
   }
