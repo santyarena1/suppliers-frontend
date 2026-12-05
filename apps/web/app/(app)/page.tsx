@@ -95,6 +95,8 @@ function RetailerHome() {
   );
   const configuredCount = readyProviders.length;
   const missingCount = loadingProviders ? 0 : myProviders.length - configuredCount;
+  // Los pausados no cuentan para el buscador, pero se avisan: si no, el comercio no se entera.
+  const pausedCount = loadingProviders ? 0 : allProviders.filter((p) => p.linked && !p.storefront && !p.platformHidden && p.syncPaused).length;
 
   return (
     <>
@@ -163,6 +165,13 @@ function RetailerHome() {
               <span className="is-warn">
                 <Link href="/proveedores">
                   {missingCount} sin configurar
+                </Link>
+              </span>
+            )}
+            {!isSeller && pausedCount > 0 && (
+              <span className="is-warn">
+                <Link href="/proveedores">
+                  {pausedCount} con la conexión rechazada
                 </Link>
               </span>
             )}

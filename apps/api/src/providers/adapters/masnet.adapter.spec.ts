@@ -170,3 +170,11 @@ describe("credenciales y errores de la API de Masnet", () => {
     expect(() => parseMasnetCsv('{\n  "code": "400",\n  "message": "Bad Request"\n}')).toThrow(/Masnet rechazó el pedido \(400 Bad Request\)/);
   });
 });
+
+describe("comillas de pulgadas en Masnet", () => {
+  it("un \\\" dentro de un campo sin comillas queda como una sola comilla", () => {
+    const base = MASNET_CSV_COLUMNS.map((c) => (c === "id" ? "X1" : c === "nombre" ? 'PANT LG 110\\"' : c === "precio" ? "10" : c === "moneda" ? "2" : c === "iva" ? "21" : "0"));
+    const body = [MASNET_CSV_COLUMNS.join(","), ...Array.from({ length: 5 }, (_, i) => base.map((v) => (v === "X1" ? `X${i}` : v)).join(","))].join("\n");
+    expect(parseMasnetCsv(body)[0].nombre).toBe('PANT LG 110"');
+  });
+});

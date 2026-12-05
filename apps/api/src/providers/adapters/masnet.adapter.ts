@@ -175,6 +175,10 @@ export function parseMasnetCsv(body: string): MasnetRow[] {
     relax_quotes: true,
     trim: false,
   }) as MasnetRow[];
+  // Un \" dentro de un campo sin comillas (110\" de pantalla) queda como "" literal: vuelve a ser ".
+  for (const row of rows) {
+    for (const k of Object.keys(row)) if (typeof row[k] === "string" && row[k].includes('""')) row[k] = row[k].replace(/""/g, '"');
+  }
   const missing = MASNET_CSV_COLUMNS.find((c) => !header.includes(c));
   if (missing) throw new BadGatewayException(`El CSV de Masnet cambió de formato: falta la columna «${missing}».`);
   const valid = rows.filter((r) => text(r.id) || text(r.codigo_alfa));

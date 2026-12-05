@@ -26,6 +26,15 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.40.2",
+    date: "2026-12-05",
+    title: "Proveedores con la conexión rechazada, siempre a la vista",
+    changes: [
+      { kind: "fixed", text: "Un distribuidor que rechazó la cuenta ya no desaparece: sigue en el menú con un punto ámbar, en «Agregar proveedor» como «Conectados que necesitan revisión» y en el inicio, para corregir los datos." },
+      { kind: "fixed", text: "Masnet: las medidas en pulgadas (110\") ya no salen con comillas dobles." },
+    ],
+  },
+  {
     version: "2.40.1",
     date: "2026-12-05",
     title: "Masnet e Invid: conexión corregida",

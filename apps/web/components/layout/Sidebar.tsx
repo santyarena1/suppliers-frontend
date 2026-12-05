@@ -78,7 +78,8 @@ export default function Sidebar({ mobileOpen, onCloseMobile }: Props) {
   const { statuses, loading: statusesLoading } = useProviderStatuses();
   const linkedProviders = useMemo(
     // Las tiendas de otros comercios (Vender en NODO) no son proveedores propios.
-    () => myProviders.filter((p) => p.linked && p.configured !== false && !p.storefront),
+    // Los que fallaron o todavía no tienen precios también van: con punto ámbar, para revisarlos.
+    () => myProviders.filter((p) => p.linked && !p.storefront && !p.platformHidden),
     [myProviders],
   );
 
@@ -291,7 +292,7 @@ export default function Sidebar({ mobileOpen, onCloseMobile }: Props) {
             {linkedProviders.length === 0 ? (
               <p className="px-2.5 py-1.5 text-[11px] text-surface-600">Sin proveedores vinculados</p>
             ) : (
-              linkedProviders.map(({ provider, name, inSearch }) => {
+              linkedProviders.map(({ provider, name, inSearch, configured, syncPaused }) => {
                 const href = `/proveedores/${provider}`;
                 const active = isNavItemActive({ href, exact: true }, pathname);
                 return (
@@ -307,11 +308,20 @@ export default function Sidebar({ mobileOpen, onCloseMobile }: Props) {
                   >
                     {(() => {
                       const st = statuses[provider as Provider];
-                      const tone = providerDotTone(provider, st, st?.listFreshness, statusesLoading, inSearch !== false);
+                      const broken = syncPaused || configured === false;
+                      const tone = broken ? "warn" : providerDotTone(provider, st, st?.listFreshness, statusesLoading, inSearch !== false);
                       return (
                         <span
                           className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${DOT_CLASS[tone]}`}
-                          title={tone === "loading" ? undefined : providerDotTitle(provider, tone, st?.listFreshness)}
+                          title={
+                            syncPaused
+                              ? "Pausado por errores: entrá para ver qué corregir"
+                              : configured === false
+                                ? "Todavía no tiene precios: entrá para terminar de conectarlo"
+                                : tone === "loading"
+                                  ? undefined
+                                  : providerDotTitle(provider, tone, st?.listFreshness)
+                          }
                         />
                       );
                     })()}

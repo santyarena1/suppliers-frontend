@@ -88,8 +88,13 @@ export default function AddProviderHub({
     [providers, needle]
   );
   // Los que ya tenés no se vuelven a sumar, pero si los buscás te decimos dónde están.
+  // Los que quedaron con error (pausados o sin precios) se muestran siempre: si no,
+  // no aparecen en ningún lado para volver a conectarlos.
   const alreadyHave = useMemo(
-    () => (needle ? (providers ?? []).filter((p) => p.linked && p.name.toLowerCase().includes(needle)) : []),
+    () =>
+      (providers ?? []).filter(
+        (p) => p.linked && !p.platformHidden && (needle ? p.name.toLowerCase().includes(needle) : p.syncPaused || p.configured === false)
+      ),
     [providers, needle]
   );
   // Primero las que te propusieron y todavía no contestaste.
@@ -181,6 +186,11 @@ export default function AddProviderHub({
                   <div key={p.provider} className="flex items-center gap-3 px-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <ProviderBadge provider={p.provider} label={p.name} variant="inline" size="sm" />
+                      {(p.syncPaused || p.configured === false) && (
+                        <p className="mt-0.5 text-[11px] text-amber-300">
+                          {p.syncPaused ? "Se rechazó la conexión: revisá los datos de la cuenta" : "Todavía no tiene precios: terminá de conectarlo"}
+                        </p>
+                      )}
                     </div>
                     {connectsByList(p.provider) ? (
                       <button
@@ -208,7 +218,9 @@ export default function AddProviderHub({
 
           {alreadyHave.length > 0 && (
             <section>
-              <h3 className="text-[11px] font-semibold uppercase tracking-widest text-surface-500 mb-2">Ya lo tenés</h3>
+              <h3 className="text-[11px] font-semibold uppercase tracking-widest text-surface-500 mb-2">
+                {needle ? "Ya lo tenés" : "Conectados que necesitan revisión"}
+              </h3>
               <div className="border border-surface-800 rounded-xl divide-y divide-surface-800">
                 {alreadyHave.map((p) => (
                   <div key={p.provider} className="flex items-center gap-3 px-3 py-2.5">
@@ -220,7 +232,7 @@ export default function AddProviderHub({
                       onClick={onClose}
                       className="flex flex-shrink-0 items-center gap-1 text-[11px] font-semibold text-emerald-400 hover:text-emerald-300"
                     >
-                      <CheckCircle2 className="w-3 h-3" /> Ir
+                      <CheckCircle2 className="w-3 h-3" /> {p.syncPaused || p.configured === false ? "Revisar" : "Ir"}
                     </Link>
                   </div>
                 ))}
