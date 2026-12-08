@@ -56,6 +56,7 @@ import { salePresentation, useSellerSession } from "@/lib/sale-price";
 import { signedMargin } from "@/lib/sale-margins";
 import PriceHistoryChart from "@/components/PriceHistoryChart";
 import ArsPriceHint from "@/components/ArsPriceHint";
+import { productCategoryView, useCatalogTree } from "@/lib/catalog-tree";
 import { useActiveTourStep } from "@/lib/onboarding";
 
 /** Garantía legible: algunos distribuidores mandan solo el número de meses ("36"). */
@@ -88,6 +89,8 @@ export default function ProductPage({ params }: { params: Promise<{ provider: st
   const sellerSession = useSellerSession();
 
   const [product, setProduct] = useState<ProductDTO | null>(null);
+  const catalogTree = useCatalogTree();
+  const treeCategory = product?.treeCode && catalogTree ? productCategoryView(product, catalogTree) : null;
   const [loading, setLoading] = useState(true);
   const [related, setRelated] = useState<ProductDTO[]>([]);
   const [imgErr, setImgErr] = useState(false);
@@ -332,7 +335,15 @@ export default function ProductPage({ params }: { params: Promise<{ provider: st
                     {productDisplayBrand(product)}
                   </Link>
                 )}
-                {productDisplayCategory(product) && (
+                {treeCategory ? (
+                  <Link
+                    href={`/search?categoria=${encodeURIComponent(treeCategory.value)}`}
+                    className="text-xs text-surface-400 hover:text-brand-300 transition-colors underline-offset-2 hover:underline"
+                    title={`Ver más de ${treeCategory.label}`}
+                  >
+                    {treeCategory.path}
+                  </Link>
+                ) : productDisplayCategory(product) && (
                   <Link
                     href={`/search?categoria=${encodeURIComponent(productDisplayCategory(product)!)}`}
                     className="text-xs text-surface-400 hover:text-brand-300 transition-colors underline-offset-2 hover:underline"
@@ -341,7 +352,7 @@ export default function ProductPage({ params }: { params: Promise<{ provider: st
                     {productDisplayCategory(product)}
                   </Link>
                 )}
-                {productDisplaySubcategory(product) && (
+                {!treeCategory && productDisplaySubcategory(product) && (
                   <span className="text-xs text-surface-500">
                     {productDisplayCategory(product) ? "· " : ""}
                     {productDisplaySubcategory(product)}

@@ -409,6 +409,8 @@ export interface ProductDTO {
   displayBrand?: string | null;
   displayCategory?: string | null;
   displaySubcategory?: string | null;
+  /** Categoría del árbol de NODO (la que ve el comercio). La del distribuidor sigue en category. */
+  treeCode?: string | null;
   /**
    * Modo vendedor: precio de venta (costo + margen). Lo manda el backend en
    * Pro/Custom. Ver docs/PLAN_MODO_VENDEDOR.md.
@@ -3346,6 +3348,8 @@ export const catalogApi = {
       },
     }),
   categories: () => api.get<CategoryCount[]>("/catalog/categories"),
+  /** Árbol de NODO con cantidades. `enabled: false` para distribuidores y marcas (ven sus categorías). */
+  tree: () => api.get<{ enabled: boolean; nodes: CatalogTreeNode[] }>("/catalog/tree"),
   brands: () => api.get<BrandCount[]>("/catalog/brands"),
   featured: (take = 24, opts: { mixed?: boolean } = {}) =>
     api.get<ProductDTO[]>("/catalog/featured", {
@@ -3903,6 +3907,14 @@ export const catalogEnrichmentApi = {
 /** Marca/categoría visible con fallback al valor crudo del proveedor. */
 export function productDisplayBrand(p: Pick<ProductDTO, "displayBrand" | "brand">) {
   return p.displayBrand ?? p.brand ?? null;
+}
+
+export interface CatalogTreeNode {
+  code: string;
+  label: string;
+  parent: string | null;
+  order: number;
+  count: number;
 }
 
 export function productDisplayCategory(p: Pick<ProductDTO, "displayCategory" | "category">) {
@@ -5390,4 +5402,48 @@ export const storefrontApi = {
   adminList: () => api.get<AdminStorefront[]>("/admin/storefronts"),
   adminSetStatus: (id: string, status: "ACTIVE" | "SUSPENDED", reason?: string) =>
     api.put<{ id: string; status: StorefrontStatus }>(`/admin/storefronts/${id}/status`, { status, reason }),
+};
+
+/* ───────────── Árbol de NODO: cola de pendientes y agente (superadmin) ───────────── */
+
+export interface CatalogGapRow {
+  id: string;
+  provider: string;
+  externalId: string;
+  name: string;
+  brand: string | null;
+  treeCode: string | null;
+  missing: ("photo" | "description" | "category" | "specs")[];
+  missingSpecs: string[];
+  priority: number;
+  status: "PENDING" | "DONE" | "REVIEW" | "SKIPPED";
+  attempts: number;
+  lastAttemptAt: string | null;
+  proposal: { treeCode?: string; description?: string; images?: string[]; confidence?: number; sources?: string[] } | null;
+}
+
+export interface CatalogTreeSummary {
+  byStatus: Record<string, number>;
+  missing: Record<string, number>;
+  classification: Record<string, number>;
+  agent: { enabled: boolean; weeklyBudgetUsd: number };
+  runs: { id: string; kind: string; status: string; startedAt: string; finishedAt: string | null; estCostUsd: number; summary: string | null; error: string | null }[];
+}
+
+export const catalogTreeAdminApi = {
+  summary: () => api.get<CatalogTreeSummary>("/admin/catalog-tree/summary"),
+  nodes: () => api.get<{ nodes: (Omit<CatalogTreeNode, "count"> & { path: string[] })[] }>("/admin/catalog-tree/nodes"),
+  gaps: (params: { status?: string; kind?: string; treeCode?: string; provider?: string; take?: number; skip?: number }) =>
+    api.get<CatalogGapRow[]>("/admin/catalog-tree/gaps", { params }),
+  refresh: () => api.post<{ started: boolean }>("/admin/catalog-tree/refresh", {}),
+  runAgent: (body: { budgetUsd?: number; maxItems?: number }) =>
+    api.post<{ started: boolean; runId?: string; reason?: string }>("/admin/catalog-tree/agent/run", body),
+  saveSettings: (body: { enabled?: boolean; weeklyBudgetUsd?: number }) =>
+    api.patch<{ enabled: boolean; weeklyBudgetUsd: number }>("/admin/catalog-tree/agent/settings", body),
+  setGapStatus: (provider: string, externalId: string, status: "PENDING" | "SKIPPED" | "DONE") =>
+    api.patch(`/admin/catalog-tree/gaps/${encodeURIComponent(provider)}/${encodeURIComponent(externalId)}`, { status }),
+  approve: (provider: string, externalId: string, body: { treeCode?: string; description?: string; images?: string[] }) =>
+    api.post(`/admin/catalog-tree/gaps/${encodeURIComponent(provider)}/${encodeURIComponent(externalId)}/approve`, body),
+  setCategory: (provider: string, externalId: string, code: string | null) =>
+    api.patch(`/admin/catalog-tree/products/${encodeURIComponent(provider)}/${encodeURIComponent(externalId)}/category`, { code }),
 };

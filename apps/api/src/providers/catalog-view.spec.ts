@@ -27,6 +27,9 @@ function ficha(overrides: Partial<ProviderSyncCache> = {}): ProviderSyncCache {
     dimensionsUnit: null,
     volume: null,
     tags: null,
+    treeCode: null,
+    treeVia: null,
+    treeLocked: false,
     raw: {
       nombre: "Mouse",
       marca: "Logitech",

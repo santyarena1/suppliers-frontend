@@ -56,6 +56,7 @@ import {
 } from "./catalog-sync-progress";
 import { PRICES_STALE_FLOOR_MS, SYNC_MAX_FAILURES, isSyncDue, offerMaxAgeMs, pricesAreStale, syncFailureReason } from "./sync-backoff";
 import { manualSyncWaitMinutes, minSyncMinutes, shouldPauseOnFirstFailure } from "./provider-rate-limits";
+import { descendantCodes, treeWithCounts } from "../catalog-tree/gaps";
 import { hasSolutionBoxOfficialApi } from "./solution-box-api-client";
 
 /** Corridas RUNNING con latido más viejo que esto se dan por muertas al arrancar. */
@@ -1805,6 +1806,32 @@ export class ProvidersService implements OnModuleInit {
    * de la organización, y el `groupBy` de Prisma no cruza tablas: la alternativa era
    * traerse el catálogo entero a memoria para contarlo acá.
    */
+  /**
+   * Árbol de categorías de NODO con cuántos productos hay en cada rama. Es la
+   * vista del comercio: un distribuidor o una marca ve sus propias categorías
+   * (`enabled: false` y la web usa getCategories como siempre).
+   */
+  async getCategoryTree(tenantId: string, tenantType: string, viewerUserId?: string) {
+    if (tenantType !== "RETAILER") return { enabled: false, nodes: [] };
+    const providers = await this.readableProviders(tenantId, viewerUserId);
+    if (providers.length === 0) return { enabled: true, nodes: treeWithCounts(new Map()) };
+    const priced = [...(await this.providersWithOwnPrices(tenantId, providers))];
+    const rows = await this.prisma.$queryRaw<{ code: string; count: bigint }[]>`
+      SELECT ficha."treeCode" AS code, COUNT(*) AS count
+      FROM "TenantProductOffer" oferta
+      JOIN "ProviderSyncCache" ficha
+        ON ficha.provider = oferta.provider AND ficha."externalId" = oferta."externalId"
+      WHERE oferta."tenantId" = ${tenantId}
+        AND oferta.active
+        AND (oferta.stock IS NULL OR oferta.stock > 0)
+        AND ficha."treeCode" IS NOT NULL
+        AND oferta.provider = ANY(${providers}::text[])
+        AND (oferta.provider <> ALL(${priced}::text[]) OR oferta.price > 0 OR oferta."finalPrice" > 0)
+      GROUP BY ficha."treeCode"
+    `;
+    return { enabled: true, nodes: treeWithCounts(new Map(rows.map((r) => [r.code, Number(r.count)]))) };
+  }
+
   async getCategories(tenantId: string, viewerUserId?: string) {
     const providers = await this.readableProviders(tenantId, viewerUserId);
     if (providers.length === 0) return [];
@@ -2283,10 +2310,12 @@ export class ProvidersService implements OnModuleInit {
     if (providers.length === 0) return [];
     const limit = Math.min(Math.max(take, 1), 200);
     const includeOutOfStock = Boolean(opts.includeOutOfStock);
+    // «tree:comp.alm»: una rama del árbol de NODO (vista del comercio), con sus hijas.
+    const treeCodes = category.startsWith("tree:") ? descendantCodes(category.slice(5)) : null;
     const [rules, enrichment, match] = await Promise.all([
       this.rulesByProvider(tenantId),
       this.catalogEnrichment.getContext(),
-      this.catalogEnrichment.categoryMatchFilters(category),
+      treeCodes ? Promise.resolve({ rawCategories: [] as string[], eans: [] as string[], partNumbers: [] as string[] }) : this.catalogEnrichment.categoryMatchFilters(category),
     ]);
 
     const keepProviders = providers.filter(
@@ -2316,13 +2345,15 @@ export class ProvidersService implements OnModuleInit {
           ...stockConstraint,
           ...this.emptyOfferConstraint(providers, hidden, rules, includeOutOfStock),
           ...catalogPricedOnlyWhere(priced),
-          {
-            OR: [
-              { product: { category: { in: match.rawCategories } } },
-              ...(match.eans.length ? [{ product: { ean: { in: match.eans } } }] : []),
-              ...(match.partNumbers.length ? [{ product: { partNumber: { in: match.partNumbers } } }] : []),
-            ],
-          },
+          treeCodes
+            ? { product: { treeCode: { in: treeCodes } } }
+            : {
+                OR: [
+                  { product: { category: { in: match.rawCategories } } },
+                  ...(match.eans.length ? [{ product: { ean: { in: match.eans } } }] : []),
+                  ...(match.partNumbers.length ? [{ product: { partNumber: { in: match.partNumbers } } }] : []),
+                ],
+              },
         ],
       },
       include: { product: true },
@@ -2331,7 +2362,7 @@ export class ProvidersService implements OnModuleInit {
     });
 
     const views = offers
-      .filter((offer) => this.catalogEnrichment.productMatchesCategory(offer.product, category, enrichment))
+      .filter((offer) => treeCodes || this.catalogEnrichment.productMatchesCategory(offer.product, category, enrichment))
       .map((offer) => toProductView(offer.product, offer, rules.get(offer.provider) ?? NO_RULES, enrichment))
       .filter((product) => {
         if (includeOutOfStock) return true;

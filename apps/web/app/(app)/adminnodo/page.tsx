@@ -9,6 +9,7 @@ import { isAdmin, getUser } from "@/lib/auth";
 import OrganizationsTree from "@/components/admin/OrganizationsTree";
 import ProviderMergePanel from "@/components/admin/ProviderMergePanel";
 import CatalogEnrichmentPanel from "@/components/admin/CatalogEnrichmentPanel";
+import CatalogTreePanel from "@/components/admin/CatalogTreePanel";
 import DiagnosticsPanel from "@/components/DiagnosticsPanel";
 import ImageSyncPanel from "@/components/admin/ImageSyncPanel";
 import PlatformContentPanel from "@/components/admin/PlatformContentPanel";
@@ -23,11 +24,11 @@ import OnboardingPreviewButton from "@/components/admin/OnboardingPreviewButton"
 import { inboxApi } from "@/lib/inbox";
 import {
   Loader2, CheckCircle2, XCircle, Zap, Network, DollarSign, Activity, Tags,
-  ChevronLeft, ChevronRight, RefreshCw, Store, Search, Image as ImageIcon, Megaphone, Newspaper, CreditCard, HeartPulse, Inbox, Sparkles,
+  ChevronLeft, ChevronRight, RefreshCw, Store, Search, Image as ImageIcon, Megaphone, Newspaper, CreditCard, HeartPulse, Inbox, Sparkles, ListTree,
 } from "lucide-react";
 import { formatARS, proxyImg } from "@/lib/format";
 
-type Tab = "inbox" | "health" | "organizations" | "subscriptions" | "storefronts" | "retail" | "catalog" | "enrichment" | "images" | "ads" | "news" | "diagnostics";
+type Tab = "inbox" | "health" | "organizations" | "subscriptions" | "storefronts" | "retail" | "catalog" | "tree" | "enrichment" | "images" | "ads" | "news" | "diagnostics";
 
 const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
   { key: "inbox", label: "Solicitudes", icon: <Inbox className="w-3.5 h-3.5" /> },
@@ -37,6 +38,7 @@ const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
   { key: "storefronts", label: "Tiendas de locales", icon: <Store className="w-3.5 h-3.5" /> },
   { key: "retail", label: "Locales / precios", icon: <DollarSign className="w-3.5 h-3.5" /> },
   { key: "catalog", label: "Catálogo", icon: <Tags className="w-3.5 h-3.5" /> },
+  { key: "tree", label: "Árbol y pendientes", icon: <ListTree className="w-3.5 h-3.5" /> },
   { key: "enrichment", label: "Productos enriquecidos", icon: <Sparkles className="w-3.5 h-3.5" /> },
   { key: "images", label: "Imágenes", icon: <ImageIcon className="w-3.5 h-3.5" /> },
   { key: "ads", label: "Publicidad", icon: <Megaphone className="w-3.5 h-3.5" /> },
@@ -149,6 +151,7 @@ function AdminPageInner() {
             {tab === "storefronts" && <AdminStorefrontsPanel showToast={showToast} />}
             {tab === "retail" && <RetailTab showToast={showToast} />}
             {tab === "catalog" && <CatalogEnrichmentPanel showToast={showToast} />}
+            {tab === "tree" && <CatalogTreePanel showToast={showToast} />}
             {tab === "enrichment" && <EnrichmentPanel showToast={showToast} />}
             {tab === "images" && (
               <>

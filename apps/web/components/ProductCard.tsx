@@ -38,6 +38,7 @@ import { ListOverdueHint } from "@/components/list-import/ListFreshnessHints";
 import ArsPriceHint from "./ArsPriceHint";
 import LastPurchaseHint from "./orders/LastPurchaseHint";
 
+import { productCategoryView, useCatalogTree } from "@/lib/catalog-tree";
 import { isStorefrontProvider, providerLabel } from "@/components/ProviderBadge";
 /**
  * Tarjeta de producto.
@@ -137,7 +138,11 @@ export default function ProductCard({
   const href = `/product/${encodeURIComponent(product.provider)}/${encodeURIComponent(product.externalId)}`;
 
   const brand = productDisplayBrand(product);
-  const category = productDisplayCategory(product);
+  // Comercio: categoría del árbol de NODO. Distribuidor o marca: la del distribuidor.
+  const catalogTree = useCatalogTree();
+  const categoryView = productCategoryView(product, catalogTree);
+  const category = categoryView?.label ?? productDisplayCategory(product);
+  const categoryValue = categoryView?.value ?? category;
 
   // Modo vendedor: el vendedor ve solo la venta; quien ve costos, la venta al lado.
   const present = useSalePresentation(product);
@@ -355,7 +360,7 @@ export default function ProductCard({
         {brand && category ? " · " : ""}
         {category && (
           <Link
-            href={`/search?categoria=${encodeURIComponent(category)}`}
+            href={`/search?categoria=${encodeURIComponent(categoryValue ?? "")}`}
             onClick={(e) => e.stopPropagation()}
           >
             {category}
@@ -532,7 +537,7 @@ export default function ProductCard({
           {brand && category ? " · " : ""}
           {category && (
             <Link
-              href={`/search?categoria=${encodeURIComponent(category)}`}
+              href={`/search?categoria=${encodeURIComponent(categoryValue ?? "")}`}
               onClick={(e) => e.stopPropagation()}
             >
               {category}

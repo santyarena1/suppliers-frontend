@@ -32,6 +32,7 @@ import { FeedSupplierModule } from "./feed-supplier/feed-supplier.module";
 import { AssetsModule } from "./assets/assets.module";
 import { ImagesModule } from "./images/images.module";
 import { PlatformContentModule } from "./platform-content/platform-content.module";
+import { CatalogTreeModule } from "./catalog-tree/catalog-tree.module";
 import { AdsModule } from "./ads/ads.module";
 import { BrandsModule } from "./brands/brands.module";
 import { TgsModule } from "./tgs/tgs.module";
@@ -83,6 +84,7 @@ import { EnrichmentModule } from "./enrichment/enrichment.module";
     AssetsModule,
     ImagesModule,
     PlatformContentModule,
+    CatalogTreeModule,
     AdsModule,
     BrandsModule,
     TgsModule,

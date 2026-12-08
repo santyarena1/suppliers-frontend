@@ -12,10 +12,13 @@ const CONTENT = {
   warrantyMonths: 36,
 };
 
-function setup(opts: { linked?: boolean; seenToday?: number; alreadySeen?: boolean; copiesToday?: number }) {
+function setup(opts: { linked?: boolean; seenToday?: number; alreadySeen?: boolean; copiesToday?: number; extra?: unknown }) {
   const prisma = {
     platformProductContentLink: {
       findUnique: jest.fn().mockResolvedValue(opts.linked === false ? null : { content: CONTENT }),
+    },
+    platformProductContent: {
+      findUnique: jest.fn().mockResolvedValue(opts.extra ?? null),
     },
     platformContentAccess: {
       findUnique: jest.fn().mockResolvedValue(opts.alreadySeen ? { id: "a1" } : null),
@@ -61,6 +64,33 @@ describe("PlatformContentService.forProduct", () => {
   it("sin usuario o sin vínculo no devuelve contenido", async () => {
     expect((await setup({}).service.forProduct("ELIT", "1", undefined)).content).toBeNull();
     expect((await setup({ linked: false }).service.forProduct("ELIT", "1", "u1")).content).toBeNull();
+  });
+});
+
+describe("PlatformContentService.forProduct con lo que completó NODO", () => {
+  const EXTRA = {
+    source: "NODO",
+    shortDescription: null,
+    descriptionHtml: "<p>Otra descripción.</p>",
+    specs: [
+      { group: null, name: "capacidad", value: "16 GB" },
+      { group: null, name: "Consumo", value: "145 W" },
+      { group: null, name: "Largo", value: "240 mm", estimated: true },
+    ],
+    images: [],
+  };
+
+  it("solo llena lo que falta: la ficha de AcuStock manda", async () => {
+    const r = await setup({ extra: EXTRA }).service.forProduct("ELIT", "1", "u1");
+    expect(r.content?.descriptionHtml).toBe("<p>Para jugar.</p>");
+    expect(r.content?.specs.map((x) => `${x.name}=${x.value}`)).toEqual(["Capacidad=8 GB", "Consumo=145 W"]);
+  });
+
+  it("sin ficha de AcuStock muestra la de NODO", async () => {
+    const r = await setup({ linked: false, extra: EXTRA }).service.forProduct("ELIT", "1", "u1");
+    expect(r.content?.source).toBe("NODO");
+    expect(r.content?.descriptionHtml).toBe("<p>Otra descripción.</p>");
+    expect(r.content?.specs).toHaveLength(2);
   });
 });
 

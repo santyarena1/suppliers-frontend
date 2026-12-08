@@ -1488,3 +1488,32 @@ pedido (carrito de NODO) no sirven como costo real de un pedido en esquema.
 - **Respuesta esperada**: la vista de `GET /my/brand/items` más `{ created, updated, linked }`
 - **Estado**: IMPLEMENTADO
 - **Notas**: crea o actualiza cada producto por código de fábrica (normalizado) y lo vincula con los códigos de la marca en los distribuidores que tengan ese mismo código (`ProviderSyncCache` filtrado por los nombres de la marca; nunca códigos de otra marca). Si el producto no tiene foto, toma la del distribuidor. `GET /my/brand/items`, `GET /my/brands/:linkId` y la vista pública suman a cada ítem `category`, `groupName`, `isNew` y `details`.
+
+## Árbol de categorías de NODO y catálogo pendiente (2026-12-07)
+
+### [FEATURE] Árbol de NODO para el comercio
+- **Método**: GET
+- **Ruta**: `/catalog/tree` · `/catalog/by-category?category=tree:<código>`
+- **Auth**: Bearer token requerido
+- **Body / Params**: `category=tree:comp.alm` filtra esa rama y todas sus hijas.
+- **Respuesta esperada**: `{ enabled: boolean, nodes: { code, label, parent, order, count }[] }`. `count` suma las hijas (ofertas activas con stock de la organización). Los productos traen `treeCode`.
+- **Estado**: IMPLEMENTADO
+- **Notas**: es solo la vista del comercio (`RETAILER`). Un distribuidor o una marca recibe `enabled: false` y sigue viendo las categorías de su catálogo. La categoría del distribuidor (`category`/`subcategory`) nunca se modifica: el árbol va en `ProviderSyncCache.treeCode`. Clasificación: ficha de AcuStock (mismo árbol) > traducción del distribuidor > nombre/categoría > agente > a mano (bloquea).
+
+### [FEATURE] Catálogo pendiente y agente (superadmin)
+- **Método**: GET · POST · PATCH
+- **Ruta**:
+  - `GET /admin/catalog-tree/summary` — estados, faltantes por tipo, cómo se clasificó, corridas, ajustes del agente
+  - `GET /admin/catalog-tree/nodes` — árbol completo con rutas y fichas técnicas por categoría
+  - `GET /admin/catalog-tree/gaps?status=&kind=&treeCode=&provider=&take=&skip=` — cola por prioridad
+  - `POST /admin/catalog-tree/refresh` — reclasifica, vincula contenido por EAN/PN/grupo y rearma la cola
+  - `POST /admin/catalog-tree/agent/run` `{ budgetUsd?, maxItems? }` — corre el agente ahora
+  - `PATCH /admin/catalog-tree/agent/settings` `{ enabled?, weeklyBudgetUsd? }`
+  - `POST /admin/catalog-tree/completions` `{ items: { provider, externalId, confidence, treeCode?, description?, shortDescription?, specs?: {name,value}[], images?: string[], sources? }[] }` (hasta 500)
+  - `PATCH /admin/catalog-tree/gaps/:provider/:externalId` `{ status: PENDING|SKIPPED|DONE }`
+  - `POST /admin/catalog-tree/gaps/:provider/:externalId/approve` — aplica la propuesta revisada
+  - `PATCH /admin/catalog-tree/products/:provider/:externalId/category` `{ code | null }`
+- **Auth**: Bearer token requerido, ROLE_ADMIN
+- **Respuesta esperada**: ver tipos `CatalogTreeSummary` y `CatalogGapRow` en `apps/web/lib/api.ts`.
+- **Estado**: IMPLEMENTADO
+- **Notas**: lo que completa NODO va a `PlatformProductContent` con `source = NODO` y `sourceId = provider:externalId`; la ficha lo mezcla con la de AcuStock solo para llenar huecos. Umbrales: categoría ≥ 0,7, descripción ≥ 0,6, datos visibles ≥ 0,8 (debajo quedan como estimados), foto ≥ 0,85; lo demás queda «Para revisar». Crons: cada hora los nuevos, 7:10 todo, domingo 7:30 el agente (tope semanal) y aviso a los superadmins.

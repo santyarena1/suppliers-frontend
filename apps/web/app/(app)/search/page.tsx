@@ -19,6 +19,7 @@ import {
   productDisplayCategory,
   type BrandCount,
   type CategoryCount,
+  type CatalogTreeNode,
 } from "@/lib/api";
 import { useMyProviders } from "@/lib/myProviders";
 import { useIsRetailer, usePurchasePolicies } from "@/lib/purchase";
@@ -40,6 +41,7 @@ import {
   List, ArrowUpDown, AlertCircle, Package, Filter,
   ChevronDown, ChevronRight, SlidersHorizontal, TrendingDown, Truck,
 } from "lucide-react";
+import { categoryValueLabel, isTreeValue, TREE_PREFIX, treeDescendants, treeFilterOptions } from "@/lib/catalog-tree";
 import { StorefrontOffersPrompt } from "@/components/storefront/StorefrontOffers";
 
 type SortKey = "default" | "price_asc" | "price_desc" | "name_asc" | "name_desc";
@@ -121,6 +123,8 @@ function SearchPage() {
   );
   const [catalogBrands, setCatalogBrands] = useState<BrandCount[]>([]);
   const [catalogCategories, setCatalogCategories] = useState<CategoryCount[]>([]);
+  /** Árbol de NODO (comercios). Distribuidores y marcas siguen con las categorías de su catálogo. */
+  const [treeNodes, setTreeNodes] = useState<CatalogTreeNode[] | null>(null);
   const [touchedFilters, setTouchedFilters] = useState(false);
   const [results, setResults] = useState<ProductDTO[]>([]);
   const [loading, setLoading] = useState(false);
@@ -349,7 +353,7 @@ function SearchPage() {
     setSearched(true);
     setDropsView(false);
     setQuery(q);
-    setActiveQuery(q || brandList[0] || categoryList[0] || "");
+    setActiveQuery(q || brandList[0] || (categoryList[0] ? categoryValueLabel(treeNodes ?? [], categoryList[0]) : ""));
     const nextBrandFilter = brandFromOpt || (brandList.length > 0 ? brandList[0] : "");
     setBrandFilter(nextBrandFilter);
     if (opts?.brands) setSelectedBrands(brands);
@@ -419,7 +423,7 @@ function SearchPage() {
         (categoryList.length ? `cat:${categoryList.join(",")}` : "");
       persistResults(persistKey, data);
       setUiState({ minPrice: "", maxPrice: "", hideNoImage: false, scrollTop: 0 });
-      if (opts?.track !== false) trackSearch(q || brandList[0] || categoryList[0] || "");
+      if (opts?.track !== false) trackSearch(q || brandList[0] || (categoryList[0] ? categoryValueLabel(treeNodes ?? [], categoryList[0]) : ""));
       syncSearchUrl(q, nextBrandFilter, {
         categoria: categoryList.length > 0 ? categoryList[0] : "",
       });
@@ -536,11 +540,17 @@ function SearchPage() {
         });
       }
       if (selectedCategories.size > 0) {
-        const wanted = [...selectedCategories].map((c) => c.toLowerCase());
-        arr = arr.filter((p) => {
-          const cat = (productDisplayCategory(p) || "").toLowerCase();
-          return cat ? wanted.some((w) => cat.includes(w) || w.includes(cat)) : false;
-        });
+        const treeWanted = treeNodes ? [...selectedCategories].filter(isTreeValue) : [];
+        if (treeWanted.length > 0) {
+          const codes = new Set(treeWanted.flatMap((v) => [...treeDescendants(treeNodes!, v.slice(TREE_PREFIX.length))]));
+          arr = arr.filter((p) => Boolean(p.treeCode && codes.has(p.treeCode)));
+        } else {
+          const wanted = [...selectedCategories].map((c) => c.toLowerCase());
+          arr = arr.filter((p) => {
+            const cat = (productDisplayCategory(p) || "").toLowerCase();
+            return cat ? wanted.some((w) => cat.includes(w) || w.includes(cat)) : false;
+          });
+        }
       }
     }
     if (hideNoImage) arr = arr.filter((p) => !!p.imageUrl);
@@ -580,7 +590,7 @@ function SearchPage() {
   }, [
     results, hideNoImage, onlyPriceDrops, minPrice, maxPrice, sortBy, priceMode,
     purchasePolicies, withIva, withIibb, iibbEpoch, includeShipping, shippingCtx,
-    dropsView, selectedProviders, selectedBrands, selectedCategories, viewingAsSeller,
+    dropsView, selectedProviders, selectedBrands, selectedCategories, treeNodes, viewingAsSeller,
   ]);
 
   function toggleBrand(brand: string) {
@@ -648,11 +658,13 @@ function SearchPage() {
   // Catálogo de marcas/categorías para filtros generales (antes de tener resultados)
   useEffect(() => {
     let cancelled = false;
-    Promise.all([catalogApi.brands(), catalogApi.categories()])
-      .then(([brandsRes, catsRes]) => {
+    Promise.all([catalogApi.brands(), catalogApi.categories(), catalogApi.tree().catch(() => null)])
+      .then(([brandsRes, catsRes, treeRes]) => {
         if (cancelled) return;
         setCatalogBrands(Array.isArray(brandsRes.data) ? brandsRes.data : []);
         setCatalogCategories(Array.isArray(catsRes.data) ? catsRes.data : []);
+        const tree = treeRes?.data;
+        setTreeNodes(tree?.enabled && Array.isArray(tree.nodes) ? tree.nodes : null);
       })
       .catch(() => {
         /* vacío: el panel muestra mensaje */
@@ -846,12 +858,14 @@ function SearchPage() {
 
   const categoryOptions = useMemo(
     () =>
-      catalogCategories.map((c) => ({
-        value: c.category,
-        label: c.category,
-        count: c.count,
-      })),
-    [catalogCategories]
+      treeNodes
+        ? treeFilterOptions(treeNodes)
+        : catalogCategories.map((c) => ({
+            value: c.category,
+            label: c.category,
+            count: c.count,
+          })),
+    [catalogCategories, treeNodes]
   );
 
   const brandOptions = useMemo(

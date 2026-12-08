@@ -1089,6 +1089,13 @@ export class ProvidersController {
     );
   }
 
+  /** Árbol de NODO para el comercio; un distribuidor o una marca recibe enabled=false (ve las suyas). */
+  @Get("catalog/tree")
+  getCategoryTree(@CurrentTenantOrNone() tenant: TenantContext | null) {
+    if (!tenant) return { enabled: false, nodes: [] };
+    return this.providersService.getCategoryTree(commercialId(tenant), tenant.tenantType, tenant.userId);
+  }
+
   @Get("catalog/categories")
   getCategories(@CurrentTenantOrNone() tenant: TenantContext | null) {
     if (!tenant) return [];

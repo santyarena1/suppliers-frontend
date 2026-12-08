@@ -6,12 +6,12 @@ import Link from "next/link";
 import { ExternalLink, FileText, Package, PlayCircle, Search, Truck, X } from "lucide-react";
 import { assetUrl } from "@/lib/assets";
 import type { BrandAvailabilityItem } from "@/lib/api";
-import { STOCK_STATUS_DOT, STOCK_STATUS_LABEL, bestStatus } from "@/lib/brand-stock";
+import { STOCK_STATUS_CHIP, STOCK_STATUS_DOT, STOCK_STATUS_LABEL, bestStatus } from "@/lib/brand-stock";
 import { formatReferencePrice } from "@/components/brands/BrandAvailability";
 import { SURFACE } from "./Section";
 
 type Filter = "stock" | "incoming" | "new";
-const FILTER_LABEL: Record<Filter, string> = { stock: "Con stock", incoming: "Por llegar", new: "Nuevos" };
+const FILTER_LABEL: Record<Filter, string> = { stock: "Con stock hoy", incoming: "Con ingreso en camino", new: "Nuevos" };
 const PAGE = 24;
 
 /** La marca importó su catálogo: hay categorías o fichas para mostrar. */
@@ -24,8 +24,8 @@ const arriving = (i: BrandAvailabilityItem) =>
   i.state === "INCOMING" || Boolean(i.incomingAt && Date.parse(i.incomingAt) >= Date.now() - 86_400_000);
 
 function arrivalLabel(iso: string | null) {
-  if (!iso) return "Por llegar";
-  return `Llega ${new Date(iso).toLocaleDateString("es-AR", { day: "numeric", month: "short", timeZone: "UTC" })}`;
+  if (!iso) return "Ingreso en camino";
+  return `Ingreso estimado: ${new Date(iso).toLocaleDateString("es-AR", { day: "numeric", month: "long", timeZone: "UTC" })}`;
 }
 
 /**
@@ -123,6 +123,7 @@ export function BrandCatalog({ items, audience }: { items: BrandAvailabilityItem
           ))}
           <span className="ml-auto text-xs tabular-nums text-surface-500">{visible.length} productos</span>
         </div>
+        <StockLegend client={client} />
       </div>
 
       {visible.length === 0 ? (
@@ -161,21 +162,51 @@ function ProductImage({ item, className }: { item: BrandAvailabilityItem; classN
     // eslint-disable-next-line @next/next/no-img-element
     <img src={assetUrl(item.imageUrl)} alt={item.name} className={className} onError={() => setErr(true)} />
   ) : (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center">
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
       <Package className="h-8 w-8 text-brand-300/70" />
       {item.partNumber && <span className="font-mono text-[10px] text-surface-500">{item.partNumber}</span>}
     </div>
   );
 }
 
-function Distributors({ item }: { item: BrandAvailabilityItem }) {
-  if (item.distributors.length === 0) return <p className="text-xs text-surface-500">Sin distribuidores vinculados</p>;
+/** Qué quiere decir cada color, arriba del catálogo. */
+function StockLegend({ client }: { client: boolean }) {
   return (
-    <ul className="flex flex-wrap gap-x-3 gap-y-1">
+    <div className={`${SURFACE} flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-xs text-surface-300`}>
+      <span className="font-semibold text-white">Stock en cada distribuidor:</span>
+      {(["HIGH", "MEDIUM", "LOW", "NONE", "UNKNOWN"] as const).map((s) => (
+        <span key={s} className="inline-flex items-center gap-1.5">
+          <span className={`h-2.5 w-2.5 rounded-full ${STOCK_STATUS_DOT[s]}`} />
+          {STOCK_STATUS_LABEL[s]}
+        </span>
+      ))}
+      {client && (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="rounded bg-brand-500/20 px-1 text-[10px] font-bold text-brand-200">TUYO</span>
+          distribuidor con el que trabajás
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Cada distribuidor en su renglón, con el estado escrito (no solo un color). */
+function Distributors({ item, client }: { item: BrandAvailabilityItem; client: boolean }) {
+  if (item.distributors.length === 0) {
+    return <p className="rounded-lg bg-surface-950/60 px-2.5 py-2 text-xs text-surface-500">Todavía no está en ningún distribuidor.</p>;
+  }
+  return (
+    <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-lg bg-surface-950/60">
       {item.distributors.map((d) => (
-        <li key={d.provider} className="inline-flex items-center gap-1.5 text-xs text-surface-300" title={STOCK_STATUS_LABEL[d.status]}>
-          <span className={`h-2 w-2 rounded-full ${STOCK_STATUS_DOT[d.status]}`} />
-          <span className={d.yours ? "font-semibold text-white" : undefined}>{d.label}</span>
+        <li key={d.provider} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className={`truncate ${d.yours ? "font-semibold text-white" : "text-surface-300"}`}>{d.label}</span>
+            {client && d.yours && <span className="rounded bg-brand-500/20 px-1 text-[9px] font-bold text-brand-200">TUYO</span>}
+          </span>
+          <span className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${STOCK_STATUS_CHIP[d.status]}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${STOCK_STATUS_DOT[d.status]}`} />
+            {STOCK_STATUS_LABEL[d.status]}
+          </span>
         </li>
       ))}
     </ul>
@@ -185,48 +216,54 @@ function Distributors({ item }: { item: BrandAvailabilityItem }) {
 function ProductCard({ item, client, onOpen }: { item: BrandAvailabilityItem; client: boolean; onOpen: () => void }) {
   const price = formatReferencePrice(item.referencePrice, item.currency);
   return (
-    <li className={`${SURFACE} group flex flex-col overflow-hidden transition-shadow hover:ring-brand-500/50`}>
+    <li className={`${SURFACE} group flex flex-col overflow-hidden transition-shadow hover:ring-brand-500/60`}>
       <button
         type="button"
         onClick={onOpen}
-        className={`relative block aspect-[4/3] ${item.imageUrl ? "bg-white" : "bg-gradient-to-br from-brand-500/15 via-surface-900 to-surface-900"}`}
+        className={`relative h-44 w-full flex-shrink-0 overflow-hidden ${item.imageUrl ? "bg-white" : "bg-gradient-to-br from-brand-500/20 via-surface-900 to-surface-900"}`}
         aria-label={`Ver ficha de ${item.name}`}
       >
-        <ProductImage item={item} className="h-full w-full object-contain p-4 transition-transform group-hover:scale-[1.03]" />
-        <span className="absolute left-2.5 top-2.5 flex gap-1.5">
+        <ProductImage item={item} className="absolute inset-0 h-full w-full object-contain p-4 transition-transform group-hover:scale-[1.04]" />
+        <span className="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
           {item.isNew && <span className="rounded bg-brand-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Nuevo</span>}
-          {arriving(item) && (
-            <span className="inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-              <Truck className="h-3 w-3" /> {arrivalLabel(item.incomingAt)}
-            </span>
-          )}
         </span>
       </button>
-      <div className="flex flex-1 flex-col gap-2 p-3.5">
+      <div className="flex flex-1 flex-col gap-3 p-3.5">
         <div className="min-w-0">
-          <button type="button" onClick={onOpen} className="line-clamp-2 text-left text-sm font-semibold text-white hover:text-brand-200">
+          <button type="button" onClick={onOpen} className="line-clamp-2 min-h-[2.5rem] text-left text-sm font-semibold leading-5 text-white hover:text-brand-200">
             {item.name}
           </button>
-          {item.partNumber && <p className="mt-0.5 font-mono text-[11px] text-surface-500">{item.partNumber}</p>}
-          {item.details?.specs?.[0] && <p className="mt-1 line-clamp-2 text-xs text-surface-400">{item.details.specs[0]}</p>}
+          {item.partNumber && <p className="mt-0.5 font-mono text-[11px] text-surface-500">Código {item.partNumber}</p>}
+          {item.details?.specs?.[0] && <p className="mt-1.5 line-clamp-2 min-h-[2rem] text-xs text-surface-400">{item.details.specs[0]}</p>}
         </div>
-        <div className="mt-auto flex flex-col gap-2.5 pt-1">
-          <Distributors item={item} />
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold tabular-nums text-white">{price ?? ""}</span>
-            <div className="flex gap-1.5">
-              <button type="button" onClick={onOpen} className="rounded-md px-2.5 py-1.5 text-xs font-semibold text-surface-200 ring-1 ring-white/[0.06] hover:text-white">
-                Ficha
-              </button>
-              {client && item.state !== "DISCONTINUED" && (
-                <Link
-                  href={`/search?q=${encodeURIComponent(item.partNumber || item.name)}`}
-                  className="rounded-md bg-brand-500 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-400"
-                >
-                  Comprar
-                </Link>
-              )}
-            </div>
+        {arriving(item) && (
+          <p className="flex items-center gap-1.5 rounded-lg bg-brand-500/10 px-2.5 py-1.5 text-xs text-brand-100">
+            <Truck className="h-3.5 w-3.5 flex-shrink-0 text-brand-300" />
+            {arrivalLabel(item.incomingAt)}
+          </p>
+        )}
+        <div className="mt-auto flex flex-col gap-3">
+          <Distributors item={item} client={client} />
+          {price && (
+            <p className="text-xs text-surface-400">
+              Precio sugerido <span className="font-semibold text-white">{price}</span>
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={onOpen} className="rounded-lg px-2.5 py-2 text-xs font-semibold text-surface-200 ring-1 ring-white/[0.08] hover:text-white">
+              Ver ficha
+            </button>
+            {client && item.state !== "DISCONTINUED" ? (
+              <Link
+                href={`/search?q=${encodeURIComponent(item.partNumber || item.name)}`}
+                title="Busca este producto en tus distribuidores, con tu precio"
+                className="rounded-lg bg-brand-500 px-2.5 py-2 text-center text-xs font-semibold text-white hover:bg-brand-400"
+              >
+                Ver precios
+              </Link>
+            ) : (
+              <span />
+            )}
           </div>
         </div>
       </div>
@@ -280,8 +317,8 @@ function ProductSheet({ item, client, onClose }: { item: BrandAvailabilityItem; 
         </div>
         <div className="flex-1 overflow-y-auto">
           {item.imageUrl && (
-            <div className="aspect-[16/9] bg-white">
-              <ProductImage item={item} className="h-full w-full object-contain p-6" />
+            <div className="relative h-64 bg-white sm:h-72">
+              <ProductImage item={item} className="absolute inset-0 h-full w-full object-contain p-6" />
             </div>
           )}
           <div className="space-y-6 px-5 py-5">
@@ -292,7 +329,7 @@ function ProductSheet({ item, client, onClose }: { item: BrandAvailabilityItem; 
                   <Truck className="h-3.5 w-3.5" /> {arrivalLabel(item.incomingAt)}
                 </span>
               )}
-              {price && <span className="text-sm font-semibold text-white">Precio de referencia {price}</span>}
+              {price && <span className="text-sm font-semibold text-white">Precio sugerido {price}</span>}
             </div>
 
             {d.description && <p className="text-sm leading-relaxed text-surface-200">{d.description}</p>}
@@ -369,7 +406,7 @@ function ProductSheet({ item, client, onClose }: { item: BrandAvailabilityItem; 
               href={`/search?q=${encodeURIComponent(item.partNumber || item.name)}`}
               className="flex items-center justify-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-400"
             >
-              <Search className="h-4 w-4" /> Comprar en tus distribuidores
+              <Search className="h-4 w-4" /> Ver precios en tus distribuidores
             </Link>
           </div>
         )}

@@ -337,7 +337,7 @@ export class ImageSyncService implements OnModuleInit {
   async setProductImage(
     productId: string,
     imageUrl: string,
-    source: "serper" | "serper_pick" | "upload" = "serper_pick"
+    source: "serper" | "serper_pick" | "upload" | "agent" = "serper_pick"
   ) {
     const product = await this.prisma.providerSyncCache.findUnique({ where: { id: productId } });
     if (!product) throw new NotFoundException("Producto no encontrado");

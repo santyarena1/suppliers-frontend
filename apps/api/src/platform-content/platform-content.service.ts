@@ -7,6 +7,9 @@ import { type AcuStockProduct, AcuStockClient } from "./acustock.client";
 import { type CatalogRow, type ContentLink, matchContent } from "./content-match";
 import { contentToText } from "./content-text";
 import { encryptImageUrl, imageKey } from "./image-token";
+import { mergeContent, NODO_SOURCE, supplementSourceId, toParts } from "../catalog-tree/supplement";
+/** Vínculos que arma el árbol de NODO solo (no AcuStock). Igual que AUTO_LINK_KINDS de catalog-tree. */
+const AUTO_LINK_KINDS = ["EAN", "PN", "MASTER"] as const;
 import { PC_STEPS, PC_STEP_CATEGORIES, pcCompatWithEstimates, type PcStep } from "./pc-specs";
 
 export const ACUSTOCK_SOURCE = "ACUSTOCK";
@@ -109,21 +112,28 @@ export class PlatformContentService implements OnModuleInit {
     externalId: string,
     userId: string | undefined
   ): Promise<{ content: PlatformContentView | null; limited: boolean }> {
-    const link = await this.prisma.platformProductContentLink.findUnique({
-      where: { provider_externalId: { provider, externalId } },
-      include: { content: true },
-    });
-    if (!link || !userId) return { content: null, limited: false };
+    const [link, extra] = await Promise.all([
+      this.prisma.platformProductContentLink.findUnique({
+        where: { provider_externalId: { provider, externalId } },
+        include: { content: true },
+      }),
+      // Lo que completó NODO para esta ficha: llena lo que la fuente principal no trae.
+      this.prisma.platformProductContent.findUnique({
+        where: { source_sourceId: { source: NODO_SOURCE, sourceId: supplementSourceId(provider, externalId) } },
+      }),
+    ]);
+    if ((!link && !extra) || !userId) return { content: null, limited: false };
     if (!(await this.registerView(userId, provider, externalId))) return { content: null, limited: true };
-    const c = link.content;
+    const c = link?.content ?? null;
+    const merged = mergeContent(toParts(c), toParts(extra))!;
     return {
       content: {
-        source: c.source,
-        images: this.protectImages(c.images),
-        shortDescription: c.shortDescription,
-        descriptionHtml: c.descriptionHtml,
-        specs: confirmedSpecs(c.specs),
-        warrantyMonths: c.warrantyMonths,
+        source: c?.source ?? NODO_SOURCE,
+        images: this.protectImages(merged.images),
+        shortDescription: merged.shortDescription,
+        descriptionHtml: merged.descriptionHtml,
+        specs: confirmedSpecs(merged.specs),
+        warrantyMonths: c?.warrantyMonths ?? null,
       },
       limited: false,
     };
@@ -415,6 +425,15 @@ export class PlatformContentService implements OnModuleInit {
       await this.prisma.platformProductContentLink.deleteMany({ where: { id: { in: stale.slice(i, i + LINK_CHUNK) } } });
     }
     const fresh = [...wanted.values()];
+    // El vínculo por código de AcuStock le gana al que armó NODO por EAN, número de parte o grupo.
+    for (let i = 0; i < fresh.length; i += LINK_CHUNK) {
+      await this.prisma.platformProductContentLink.deleteMany({
+        where: {
+          matchedBy: { in: [...AUTO_LINK_KINDS] },
+          OR: fresh.slice(i, i + LINK_CHUNK).map((f) => ({ provider: f.provider, externalId: f.externalId })),
+        },
+      });
+    }
     for (let i = 0; i < fresh.length; i += LINK_CHUNK) {
       await this.prisma.platformProductContentLink.createMany({ data: fresh.slice(i, i + LINK_CHUNK), skipDuplicates: true });
     }

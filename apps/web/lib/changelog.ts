@@ -26,6 +26,16 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.41.0",
+    date: "2026-12-07",
+    title: "Categorías ordenadas y fichas más completas",
+    changes: [
+      { kind: "new", text: "Las categorías de búsqueda ahora son las mismas para todos los distribuidores: «Componentes de PC › Placas de video», «Periféricos › Mouses»… Elegís una rama y ves todo lo que cuelga de ella, venga de quien venga." },
+      { kind: "improved", text: "Cada producto muestra su categoría ordenada en la tarjeta y en la ficha; tocándola ves el resto de esa categoría." },
+      { kind: "improved", text: "Miles de productos suman descripción y especificaciones técnicas que el distribuidor no traía, revisadas contra la página del fabricante." },
+    ],
+  },
+  {
     version: "2.40.2",
     date: "2026-12-05",
     title: "Proveedores con la conexión rechazada, siempre a la vista",
