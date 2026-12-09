@@ -26,6 +26,14 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.41.1",
+    date: "2026-12-09",
+    title: "Pedidos a Air más firmes",
+    changes: [
+      { kind: "fixed", text: "Si Air corta la conexión mientras se cargan la sucursal o el vendedor del pedido, NODO reintenta solo en vez de dejar el pedido como fallido." },
+    ],
+  },
+  {
     version: "2.41.0",
     date: "2026-12-07",
     title: "Categorías ordenadas y fichas más completas",

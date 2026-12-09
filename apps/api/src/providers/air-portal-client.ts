@@ -119,6 +119,34 @@ function parseCart(body: unknown): AirCart {
 }
 
 /**
+ * Acciones del canasto que se pueden repetir sin efecto doble: leer el pedido y fijar
+ * una preferencia (sucursal, vendedor…). add_item, del_item y send_pedido NO se reintentan.
+ */
+const AIR_IDEMPOTENT = new Set(["get_pedido", "set_prefer"]);
+
+/** Air a veces corta la conexión sin responder (socket hang up / ECONNRESET): se reintenta. */
+export function isTransientNetworkError(err: unknown): boolean {
+  if (!axios.isAxiosError(err) || err.response) return false;
+  const code = err.code ?? "";
+  return (
+    ["ECONNRESET", "ECONNABORTED", "ETIMEDOUT", "EPIPE", "ECONNREFUSED", "EAI_AGAIN"].includes(code) ||
+    /socket hang up/i.test(err.message)
+  );
+}
+
+async function requestWithRetry(config: AxiosRequestConfig, retry: boolean, waitMs = 1500) {
+  const attempts = retry ? 3 : 1;
+  for (let i = 1; ; i++) {
+    try {
+      return await axios.request(config);
+    } catch (err) {
+      if (i >= attempts || !isTransientNetworkError(err)) throw err;
+      await new Promise((r) => setTimeout(r, waitMs * i));
+    }
+  }
+}
+
+/**
  * Portal 2025 de Air (www.air-intra.com) — el mismo login cookie que el
  * adapter CSV. El canasto es GET canasto.php?q=... (NV), no la API JSON v2.
  */
@@ -224,7 +252,7 @@ export class AirPortalClient {
       validateStatus: (s) => s < 500,
     };
     try {
-      const res = await axios.request(config);
+      const res = await requestWithRetry(config, AIR_IDEMPOTENT.has(q) && base === AIR_CANASTO_URL);
       if (res.status === 402) {
         throw new BadRequestException("La sesión de Air expiró");
       }
