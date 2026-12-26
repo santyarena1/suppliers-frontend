@@ -30,6 +30,7 @@ import { OrdersApiService } from "./orders/orders-api.service";
 import { InvoicesApiService } from "./orders/invoices-api.service";
 import { V1InvoicesController, V1OrdersController } from "./v1/v1-orders.controller";
 import { TgsAccessService } from "../tgs/tgs.access";
+import { ProductMatchService } from "./core/product-match.service";
 
 const SERVICES = [
   ApiClientResolver,
@@ -49,6 +50,7 @@ const SERVICES = [
   TgsAccessService,
   OrdersApiService,
   InvoicesApiService,
+  ProductMatchService,
 ];
 
 /**

@@ -22,6 +22,8 @@ import {
   ProvidersSchema,
 } from "./dto/schemas";
 import { V1ExceptionFilter } from "./v1-exception.filter";
+import { MatchQueryDto } from "./dto/match-query.dto";
+import { ProductMatchService } from "../core/product-match.service";
 import { V1UsageInterceptor } from "./v1-usage.interceptor";
 
 const PRICE_HISTORY_EMBED = 10;
@@ -53,7 +55,8 @@ export const CommonErrors = () => (target: object, key?: string | symbol, descri
 export class V1CatalogController {
   constructor(
     private readonly catalog: CatalogQueryService,
-    private readonly info: CatalogInfoService
+    private readonly info: CatalogInfoService,
+    private readonly matcher: ProductMatchService
   ) {}
 
   @Get("me")
@@ -76,6 +79,18 @@ export class V1CatalogController {
   @CommonErrors()
   products(@CurrentApiClient() principal: ApiPrincipal, @Query() query: ListQueryDto) {
     return this.catalog.listProducts(principal, query);
+  }
+
+  @Get("products/match")
+  @ApiScopes("catalog:read")
+  @ApiOperation({
+    summary: "Buscar el producto de NODO que corresponde a uno tuyo",
+    description:
+      "Mandá lo que tengas del producto (nombre, marca, EAN, código de fábrica, códigos de distribuidor o el id de AcuStock) y devuelve los productos más parecidos, con un puntaje de 0 a 100 y el motivo. 90 o más: mismo código o EAN.",
+  })
+  @CommonErrors()
+  match(@CurrentApiClient() principal: ApiPrincipal, @Query() query: MatchQueryDto) {
+    return this.matcher.match(principal, query);
   }
 
   @Get("products/:productId")

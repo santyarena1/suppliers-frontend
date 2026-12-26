@@ -74,6 +74,25 @@ Masnet, Microglobal, PC Arts y las listas no se confirman por la API (`422 provi
 - NODO no reintenta nunca una cotización ni un envío, ni cambia de IP.
 - Cotizar y confirmar son siempre una acción explícita de una persona: AcuStock no debe llamarlos en segundo plano ni en bucle.
 
+## Buscar el producto de NODO: `GET /v1/products/match`
+
+Con `catalog:read` (cualquier key con lectura de catálogo). Recibe lo que AcuStock sabe del producto y devuelve los `prd_…` más parecidos, mejor primero.
+
+Parámetros (al menos uno): `nombre`, `marca`, `ean`, `part_number`, `codigos` (`DISTRIBUIDOR:código` separados por coma, ej. `ELIT:18636,NEW_BYTES:108613`), `acustock_id` (id del producto en AcuStock) y `limite` (1 a 10, 3 por defecto).
+
+Respuesta: `{ data: [{ producto, puntaje, motivo, motivos: [{ motivo, detalle, puntaje }] }], meta }`. `producto` es igual que en `GET /v1/products/{id}`, con sus ofertas. `meta.fichaAcuStock` dice si NODO tiene vinculada la ficha de ese `acustock_id` (`null` si no se mandó).
+
+| Señal (`motivo`) | Puntaje |
+|---|---|
+| `ficha_acustock`: NODO ya vinculó una ficha de ese producto de AcuStock (el cruce de la importación diaria de fichas, por código de distribuidor) | 98 |
+| `codigo_distribuidor`: mismo código en ese distribuidor (contra su código, SKU o part number) | 95 |
+| `ean`: mismo EAN (solo dígitos, sin ceros adelante) | 92 |
+| `part_number_marca`: mismo código de fábrica (sin espacios ni separadores) y misma marca | 85 |
+| `part_number`: mismo código de fábrica, marca distinta o sin marca | 60 |
+| `nombre`: palabras en común (las que tienen números pesan doble; +5 si coincide la marca) | 25 a 55 |
+
+El producto se queda con su mejor señal y suma 2 por cada señal más (tope 100). Regla práctica: 90 o más es el mismo producto; entre 60 y 89, revisar; por nombre solo (55 como máximo), siempre confirmar a mano.
+
 ## Errores nuevos
 
 `acting_user_invalid` (403), `orders_unavailable` (403), `idempotency_key_required` (400), `cart_changed` (409), `order_in_progress` (409: otro pedido del mismo distribuidor todavía se está mandando), `provider_not_orderable` (422), `too_soon` (429).
