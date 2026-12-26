@@ -38,7 +38,7 @@ const MAX_PAGE = 100;
  * Versión del armado del pedido. Al sumar campos (2: facturas y remitos), el
  * hash de cada pedido se recalcula una vez sin avisar: no cambió el pedido.
  */
-export const PAYLOAD_SCHEMA = 4;
+export const PAYLOAD_SCHEMA = 5;
 
 const DOCUMENT_SELECT = {
   id: true,
@@ -97,6 +97,8 @@ const ORDER_SELECT = {
   trackingCarrier: true,
   trackingChangedAt: true,
   trackingHistory: true,
+  apiLineRefs: true,
+  apiIdempotencyKey: true,
   createdAt: true,
   updatedAt: true,
   createdBy: { select: { id: true, username: true } },

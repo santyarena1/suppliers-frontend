@@ -119,6 +119,41 @@ export class CartService {
     return payload;
   }
 
+  /** Las líneas del carrito del local, sin conciliar ni avisar (lectura para la API v1). */
+  async orgCartItems(tenantId: string): Promise<{ items: Prisma.JsonValue[]; updatedAt: Date | null }> {
+    const row = await this.prisma.orgCart.findUnique({ where: { tenantId }, select: { items: true, updatedAt: true } });
+    return { items: Array.isArray(row?.items) ? row.items : [], updatedAt: row?.updatedAt ?? null };
+  }
+
+  /**
+   * Cambio del carrito del local hecho por el servidor (API v1): mismo candado,
+   * mismo registro de autor y mismo aviso en vivo que un guardado de la web, así
+   * las PCs abiertas lo ven al instante. `mutate` recibe las líneas actuales y
+   * devuelve las nuevas (o `null` para no tocar nada); corre dentro del candado.
+   */
+  async mutateOrgCart<T>(
+    tenantId: string,
+    userId: string,
+    mutate: (items: Prisma.JsonValue[]) => { items: unknown[]; result: T } | null
+  ): Promise<{ result: T | null; items: Prisma.JsonValue[] }> {
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${cartLockKey(tenantId)}))`;
+      const prev = await tx.orgCart.findUnique({ where: { tenantId } });
+      const prevItems = Array.isArray(prev?.items) ? prev.items : [];
+      const change = mutate(prevItems);
+      if (!change) return { row: null, result: null, items: prevItems };
+      const items = attributeCartItems(prevItems, change.items, userId) as Prisma.InputJsonValue;
+      const row = await tx.orgCart.upsert({
+        where: { tenantId },
+        create: { tenantId, items, schemes: [], updatedByUserId: userId },
+        update: { items, updatedByUserId: userId },
+      });
+      return { row, result: change.result, items: Array.isArray(row.items) ? row.items : [] };
+    });
+    if (outcome.row) await this.broadcast(tenantId, await this.withPeople(this.serializeOrg(outcome.row, tenantId)));
+    return { result: outcome.result, items: outcome.items };
+  }
+
   async getClientCart(tenant: TenantContext, linkId: string) {
     if (tenant.tenantType !== "DISTRIBUTOR") {
       throw new ForbiddenException("Solo el distribuidor ve el carrito del comercio");

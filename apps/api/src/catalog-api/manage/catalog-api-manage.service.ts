@@ -17,7 +17,7 @@ import { CatalogSnapshotService } from "../core/catalog-snapshot.service";
 import { docsUrl, publicApiUrl } from "../core/public-urls";
 import { WebhooksService } from "../webhooks/webhooks.service";
 import { TgsAccessService } from "../../tgs/tgs.access";
-import { ConfigInputError, parseConfigInput, parseIpAllowlist, parseScopes } from "./config-input";
+import { ACTING_SCOPES, ConfigInputError, parseConfigInput, parseIpAllowlist, parseScopes } from "./config-input";
 
 export const MAX_KEYS_PER_TENANT = 20;
 /** Al rotar, el secret anterior sigue valiendo esto para cambiar sin cortes. */
@@ -37,6 +37,27 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 function feedUrls(feedToken: string) {
   const base = `${publicApiUrl()}/v1/feeds/${feedToken}`;
   return { google: `${base}/google.xml`, meta: `${base}/meta.csv` };
+}
+
+/**
+ * En nombre de quién compra la key. Carrito y pedidos (cart:write / orders:write)
+ * salen como si los hiciera el dueño, sin aprobación: por eso solo el dueño puede
+ * darlos, y la key queda atada a él. Sin esos permisos, a nadie.
+ */
+export function actingUserFor(
+  tenant: Pick<TenantContext, "userId" | "tenantRole">,
+  scopes: readonly string[],
+  current: Pick<ApiClient, "scopes" | "actingUserId"> | null
+): string | null {
+  const wanted = scopes.filter((s) => ACTING_SCOPES.has(s));
+  if (wanted.length === 0) return null;
+  const had = new Set(current?.scopes.filter((s) => ACTING_SCOPES.has(s)) ?? []);
+  // Otro integrante puede guardar la key (nombre, IPs, config) sin cambiar en nombre de quién compra.
+  if (current?.actingUserId && wanted.every((s) => had.has(s))) return current.actingUserId;
+  if (tenant.tenantRole !== "OWNER") {
+    throw new ForbiddenException("Solo el dueño puede dar los permisos de carrito y pedidos: la key compra en su nombre.");
+  }
+  return tenant.userId;
 }
 
 export function clientView(c: ApiClient): ApiClientView {
@@ -143,6 +164,7 @@ export class CatalogApiManageService {
         ipAllowlist: parsed.ipAllowlist,
         expiresAt: parsed.expiresAt ?? null,
         createdById: tenant.userId,
+        actingUserId: actingUserFor(tenant, parsed.scopes, null),
       },
     });
     return { client: clientView(client), secret };
@@ -156,7 +178,7 @@ export class CatalogApiManageService {
       data: {
         ...(parsed.name !== undefined ? { name: parsed.name } : {}),
         ...(input.config !== undefined ? { config: parsed.config as object } : {}),
-        ...(input.scopes !== undefined ? { scopes: parsed.scopes } : {}),
+        ...(input.scopes !== undefined ? { scopes: parsed.scopes, actingUserId: actingUserFor(tenant, parsed.scopes, current) } : {}),
         ...(input.ipAllowlist !== undefined ? { ipAllowlist: parsed.ipAllowlist } : {}),
         ...(input.expiresAt !== undefined ? { expiresAt: parsed.expiresAt ?? null } : {}),
       },

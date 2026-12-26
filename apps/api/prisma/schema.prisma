@@ -248,6 +248,7 @@ model Tenant {
   @@index([type, active])
   @@index([mirrorsCommercialFromId])
   @@index([ownRetailStoreId])
+  apiCartRefs ApiCartRef[]
 }
 
 enum OpsAliasKind {
@@ -1293,6 +1294,14 @@ model ProviderOrder {
   trackingCheckedAt DateTime?
   trackingChangedAt DateTime?
 
+  /// Pedido confirmado por la API v1 (POST /v1/pedidos): la key que lo pidió y su Idempotency-Key.
+  /// Repetir la misma clave devuelve este pedido y no lo vuelve a mandar al portal.
+  apiClientId       String?
+  apiIdempotencyKey String?
+  /// [{ codigo, cantidad, referencia, solicitado_por }] que viajaron del carrito (ApiCartRef).
+  apiLineRefs       Json?
+
+  @@unique([tenantId, apiIdempotencyKey])
   @@index([userId, provider, createdAt])
   @@index([tenantId, provider, createdAt])
   @@index([status, cartReconciledAt])
@@ -2691,6 +2700,9 @@ model ApiClient {
   lastUsedIp              String?
   expiresAt               DateTime?
   createdById             String
+  /// Usuario en cuyo nombre la key arma el carrito y confirma pedidos (cart:write / orders:write).
+  /// Es el dueño del comercio: sus pedidos salen sin aprobación.
+  actingUserId            String?
   createdAt               DateTime        @default(now())
   updatedAt               DateTime        @updatedAt
   revokedAt               DateTime?
@@ -2699,6 +2711,35 @@ model ApiClient {
   usage    ApiUsageDaily[]
 
   @@index([tenantId, status])
+}
+
+/// Para qué es cada parte de una línea del carrito del comercio agregada por la API v1
+/// (POST /v1/carrito/items): la venta y el renglón de AcuStock y quién lo pidió. La línea
+/// sigue viviendo en OrgCart (la ve y la toca la web); esto la acompaña y viaja al
+/// pedido (ProviderOrder.apiLineRefs) al confirmar.
+model ApiCartRef {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  apiClientId    String
+  provider       String
+  externalId     String
+  qty            Int
+  /// Texto libre del integrador, ej. acu:vi:48211 (renglón de venta de AcuStock).
+  referencia     String?
+  solicitadoPor  String?
+  /// Costo unitario que vio quien agregó (lo manda el integrador; solo se informa).
+  precioVisto    Decimal? @db.Decimal(14, 4)
+  /// Costo neto unitario del catálogo al agregar.
+  costAtAdd      Decimal? @db.Decimal(14, 4)
+  currency       String   @default("USD")
+  /// Idempotency-Key del POST: repetirlo no suma dos veces.
+  idempotencyKey String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, provider, externalId])
 }
 
 /// Pedidos por key y por día (uso visible para el comercio).

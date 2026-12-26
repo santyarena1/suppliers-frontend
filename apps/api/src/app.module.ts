@@ -42,6 +42,7 @@ import { StorefrontModule } from "./storefront/storefront.module";
 import { OnboardingModule } from "./onboarding/onboarding.module";
 import { SubscriptionsModule } from "./subscriptions/subscriptions.module";
 import { CatalogApiManageModule, CatalogApiModule } from "./catalog-api/catalog-api.module";
+import { CatalogApiCommerceModule } from "./catalog-api/commerce/commerce.module";
 import { EnrichmentModule } from "./enrichment/enrichment.module";
 
 @Module({
@@ -95,6 +96,7 @@ import { EnrichmentModule } from "./enrichment/enrichment.module";
     SubscriptionsModule,
     CatalogApiModule,
     CatalogApiManageModule,
+    CatalogApiCommerceModule,
     EnrichmentModule,
   ],
   providers: [

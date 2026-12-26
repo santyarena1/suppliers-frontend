@@ -10,6 +10,8 @@ export const CATALOG_API_SCOPES = [
   "feeds:read",
   "webhooks:manage",
   "orders:read",
+  "cart:write",
+  "orders:write",
 ] as const;
 export type CatalogApiScope = (typeof CATALOG_API_SCOPES)[number];
 
@@ -20,6 +22,8 @@ export const CATALOG_API_SCOPE_LABELS: Record<CatalogApiScope, string> = {
   "feeds:read": "Feeds de Google Merchant y Meta",
   "webhooks:manage": "Administrar webhooks por API",
   "orders:read": "Leer pedidos y recibir sus avisos (solo The Gamer Shop)",
+  "cart:write": "Ver y armar el carrito del comercio (solo The Gamer Shop)",
+  "orders:write": "Cotizar y confirmar pedidos a los distribuidores (solo The Gamer Shop)",
 };
 
 export const CATALOG_API_WEBHOOK_EVENTS = [

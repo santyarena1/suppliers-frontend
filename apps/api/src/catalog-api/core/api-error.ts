@@ -20,6 +20,14 @@ export const API_ERROR_CODES = [
   "feed_link_required",
   "rate_limited",
   "internal_error",
+  "orders_unavailable",
+  "acting_user_invalid",
+  "idempotency_key_required",
+  "cart_changed",
+  "quote_required",
+  "provider_not_orderable",
+  "too_soon",
+  "order_in_progress",
 ] as const;
 
 /**
@@ -66,6 +74,16 @@ export const Errors = {
   invalidParameter: (message: string, details?: Record<string, unknown>) => new ApiError(400, "invalid_parameter", message, {}, details),
   fxUnavailable: () =>
     new ApiError(503, "internal_error", "No hay cotización del dólar disponible para convertir a pesos. Reintentá en unos minutos o usá USD.", { "Retry-After": "60" }),
+  actingUserInvalid: (message: string) => new ApiError(403, "acting_user_invalid", message),
+  idempotencyKeyRequired: () =>
+    new ApiError(400, "idempotency_key_required", "Falta el header Idempotency-Key (hasta 120 caracteres: letras, números y : _ - .). Con la misma clave NODO no repite el pedido."),
+  cartChanged: (details?: Record<string, unknown>) =>
+    new ApiError(409, "cart_changed", "El carrito de ese distribuidor cambió desde la cotización. Volvé a cotizar y confirmá con la `cotizacion` nueva.", {}, details),
+  providerNotOrderable: (message: string) => new ApiError(422, "provider_not_orderable", message),
+  orderInProgress: (details: Record<string, unknown>) =>
+    new ApiError(409, "order_in_progress", "Hay un pedido de este distribuidor que todavía se está mandando. Esperá su resultado (misma Idempotency-Key) antes de confirmar otro.", {}, details),
+  tooSoon: (retryAfter: number) =>
+    new ApiError(429, "too_soon", `Ya se cotizó o confirmó con este distribuidor hace un momento. Esperá ${retryAfter} s (NODO no reintenta solo).`, { "Retry-After": String(retryAfter) }),
   feedLinkRequired: () =>
     new ApiError(422, "feed_link_required", "Para el feed hace falta configurar el link de cada producto en la key (feed.productUrlTemplate)."),
 };

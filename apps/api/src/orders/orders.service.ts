@@ -691,6 +691,28 @@ export class OrdersService {
     }
   }
 
+  /**
+   * API v1 (POST /v1/pedidos/cotizar): cotiza en vivo un pedido armado del
+   * carrito, con el mismo camino que usa la aprobación de un retenido.
+   */
+  async previewDraft(tenant: TenantContext, provider: Provider, input: Record<string, unknown>) {
+    assertCapability(tenant, "directCheckout");
+    await this.visibility.assertOrderable(commercialId(tenant), provider, tenant.userId);
+    const credentials = await this.credentialsOf(tenant, provider);
+    return this.previewFor(provider, tenant.tenantId, credentials, input);
+  }
+
+  /**
+   * API v1 (POST /v1/pedidos): manda al portal un pedido ya guardado en NODO
+   * (`orderId`, estado PENDING). Es el envío de la aprobación, sin la firma: la
+   * key compra en nombre del dueño, que no necesita aprobación.
+   */
+  async sendDraft(tenant: TenantContext, provider: Provider, input: Record<string, unknown>, orderId: string) {
+    assertCapability(tenant, "directCheckout");
+    const credentials = await this.credentialsOf(tenant, provider);
+    return this.send(provider, { userId: tenant.userId, tenantId: tenant.tenantId }, credentials, input, orderId);
+  }
+
   private previewFor(
     provider: Provider,
     tenantId: string,

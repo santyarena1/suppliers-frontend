@@ -1,4 +1,4 @@
-import { decodeOrderCursor, encodeOrderCursor, OrdersApiService } from "./orders-api.service";
+import { decodeOrderCursor, encodeOrderCursor, OrdersApiService, PAYLOAD_SCHEMA } from "./orders-api.service";
 
 type Order = Record<string, unknown> & { id: string; tenantId: string; updatedAt: Date; number: number | null };
 
@@ -159,7 +159,7 @@ describe("revisión de pedidos para la API", () => {
     orders[0].updatedAt = new Date("2026-11-16T10:06:00Z");
     await service.refresh("tgs", new Date("2026-11-16T10:07:00Z"));
     expect(events).toHaveLength(0);
-    expect(states.get("a")).toMatchObject({ version: 1, schema: 4 });
+    expect(states.get("a")).toMatchObject({ version: 1, schema: PAYLOAD_SCHEMA });
   });
 
   it("un intento de compra que falló no se publica ni se numera", async () => {

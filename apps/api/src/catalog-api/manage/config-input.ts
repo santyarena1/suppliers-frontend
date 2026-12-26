@@ -107,13 +107,19 @@ export function parseConfigInput(raw: unknown, current: unknown, validProviders:
   return merged;
 }
 
+/** Pedidos y carrito por API: por ahora solo The Gamer Shop. */
+export const TGS_ONLY_SCOPES = new Set<string>(["orders:read", "cart:write", "orders:write"]);
+
+/** Con estos permisos la key actúa en nombre de una persona (el dueño): ver ApiClient.actingUserId. */
+export const ACTING_SCOPES = new Set<string>(["cart:write", "orders:write"]);
+
 export function parseScopes(raw: unknown, ordersAvailable = false): CatalogApiScope[] {
   if (raw === undefined) return DEFAULT_SCOPES;
   if (!Array.isArray(raw) || raw.length === 0) throw new ConfigInputError(["Elegí al menos un permiso."]);
   const valid = new Set<string>(CATALOG_API_SCOPES);
   const bad = raw.filter((s) => !valid.has(String(s)));
   if (bad.length) throw new ConfigInputError([`Permisos desconocidos: ${bad.join(", ")}.`]);
-  if (!ordersAvailable && raw.some((s) => String(s) === "orders:read")) {
+  if (!ordersAvailable && raw.some((s) => TGS_ONLY_SCOPES.has(String(s)))) {
     throw new ConfigInputError(["El permiso de pedidos todavía no está disponible para tu organización."]);
   }
   return [...new Set(raw.map(String))] as CatalogApiScope[];

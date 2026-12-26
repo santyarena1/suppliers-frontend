@@ -19,6 +19,8 @@ export interface ApiPrincipal {
   /** Fecha de creación de la key (para /v1/me). */
   createdAt: Date;
   expiresAt: Date | null;
+  /** Dueño del comercio en cuyo nombre la key arma el carrito y pide (cart:write / orders:write). */
+  actingUserId: string | null;
 }
 
 export type ApiRequest = FastifyRequest & {

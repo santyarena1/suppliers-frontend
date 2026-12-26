@@ -10,15 +10,20 @@ export const CATALOG_API_SCOPES = [
   "feeds:read",
   "webhooks:manage",
   "orders:read",
+  "cart:write",
+  "orders:write",
 ] as const;
 export type CatalogApiScope = (typeof CATALOG_API_SCOPES)[number];
 
 /** Pedidos: por ahora solo para The Gamer Shop (`ordersAvailable` en el resumen). */
 export const ORDERS_SCOPE: CatalogApiScope = "orders:read";
 
+/** Permisos que solo se ofrecen donde están los pedidos (The Gamer Shop). */
+export const TGS_ONLY_SCOPES: readonly CatalogApiScope[] = ["orders:read", "cart:write", "orders:write"];
+
 /** Los permisos que se ofrecen en pantalla para esta organización. */
 export function visibleScopes(ordersAvailable: boolean | undefined): CatalogApiScope[] {
-  return CATALOG_API_SCOPES.filter((s) => s !== ORDERS_SCOPE || ordersAvailable);
+  return CATALOG_API_SCOPES.filter((s) => !TGS_ONLY_SCOPES.includes(s) || ordersAvailable);
 }
 
 export const CATALOG_API_SCOPE_LABELS: Record<CatalogApiScope, string> = {
@@ -28,6 +33,8 @@ export const CATALOG_API_SCOPE_LABELS: Record<CatalogApiScope, string> = {
   "feeds:read": "Feeds de Google Merchant y Meta",
   "webhooks:manage": "Administrar webhooks por API",
   "orders:read": "Leer pedidos y recibir sus avisos (solo The Gamer Shop)",
+  "cart:write": "Ver y armar el carrito del comercio (solo The Gamer Shop)",
+  "orders:write": "Cotizar y confirmar pedidos a los distribuidores (solo The Gamer Shop)",
 };
 
 export const CATALOG_API_WEBHOOK_EVENTS = [

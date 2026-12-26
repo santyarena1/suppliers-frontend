@@ -31,6 +31,7 @@ const CLIENT_SELECT = {
   rateLimitPerMinute: true,
   expiresAt: true,
   createdAt: true,
+  actingUserId: true,
   tenant: {
     select: {
       id: true,
@@ -144,6 +145,7 @@ export class ApiClientResolver {
       config: resolveApiClientConfig(row.config),
       createdAt: row.createdAt,
       expiresAt: row.expiresAt,
+      actingUserId: row.actingUserId ?? null,
     };
   }
 }

@@ -44,6 +44,10 @@ export interface OrderRow {
   trackingCarrier: string | null;
   trackingChangedAt: Date | null;
   trackingHistory?: unknown;
+  /** Pedido confirmado por la API v1: referencias del carrito por código ([{ codigo, cantidad, referencia, solicitado_por }]). */
+  apiLineRefs?: unknown;
+  /** Idempotency-Key con que se confirmó por la API v1 (`null` si salió de la web). */
+  apiIdempotencyKey?: string | null;
   createdAt: Date;
   createdBy: { id: string; username: string } | null;
   approvedBy: { id: string; username: string } | null;
@@ -110,6 +114,14 @@ export interface OrderLine {
   total_linea: number;
   garantia: string | null;
   producto_nodo: string | null;
+  /** Para qué es cada parte del renglón (lo que mandó el integrador al agregar al carrito por la API). */
+  referencias: LineReference[];
+}
+
+export interface LineReference {
+  referencia: string | null;
+  solicitado_por: string | null;
+  cantidad: number;
 }
 
 export interface OrderPayload {
@@ -164,6 +176,9 @@ export interface OrderPayload {
     transporte: string | null;
     actualizado: string | null;
   } | null;
+  /** `api` = confirmado por POST /v1/pedidos; `nodo` = desde la web. */
+  origen: "api" | "nodo";
+  idempotency_key: string | null;
   renglones: OrderLine[];
 }
 
@@ -332,6 +347,7 @@ function lineOf(raw: unknown, catalog: (code: string) => CatalogFacts | null): O
     total_linea: r2(lineTotal),
     garantia: facts?.warranty ?? null,
     producto_nodo: facts?.productId ?? null,
+    referencias: [],
   };
 }
 
@@ -546,7 +562,11 @@ export function buildOrderPayload(
   }
 ): OrderPayload {
   const docs = documentsPayload(o, ctx.documents ?? [], ctx.documentUrl);
-  const lines = (Array.isArray(o.items) ? o.items : []).map((it) => lineOf(it, ctx.catalog)).filter((l): l is OrderLine => l !== null);
+  const refs = lineReferences(o.apiLineRefs);
+  const lines = (Array.isArray(o.items) ? o.items : [])
+    .map((it) => lineOf(it, ctx.catalog))
+    .filter((l): l is OrderLine => l !== null)
+    .map((l) => ({ ...l, referencias: refs.get(l.codigo_distribuidor) ?? [] }));
   const t = totalsFor(o, lines);
   const total = num(o.total);
   const parts = [t.neto, t.iva, t.internos, t.percepciones, t.envio?.moneda === "USD" ? t.envio.monto : 0].map((v) => v ?? 0);
@@ -598,8 +618,24 @@ export function buildOrderPayload(
           actualizado: o.trackingChangedAt ? o.trackingChangedAt.toISOString() : null,
         }
       : null,
+    origen: o.apiIdempotencyKey ? "api" : "nodo",
+    idempotency_key: o.apiIdempotencyKey ?? null,
     renglones: lines,
   };
+}
+
+/** Referencias guardadas al confirmar por la API, agrupadas por código del distribuidor. */
+export function lineReferences(raw: unknown): Map<string, LineReference[]> {
+  const out = new Map<string, LineReference[]>();
+  if (!Array.isArray(raw)) return out;
+  for (const entry of raw) {
+    const r = rec(entry);
+    const code = text(r.codigo);
+    const qty = num(r.cantidad);
+    if (!code || qty == null || !(qty > 0)) continue;
+    out.set(code, [...(out.get(code) ?? []), { referencia: text(r.referencia), solicitado_por: text(r.solicitado_por), cantidad: qty }]);
+  }
+  return out;
 }
 
 /**

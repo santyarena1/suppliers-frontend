@@ -11,6 +11,7 @@ import { join } from "path";
 import { AppModule } from "./app.module";
 import { CatalogApiModule } from "./catalog-api/catalog-api.module";
 import { buildOpenApiDocument, OpenApiHolder } from "./catalog-api/v1/openapi";
+import { CatalogApiCommerceModule } from "./catalog-api/commerce/commerce.module";
 import { RequestMetricsService } from "./monitoring/request-metrics.service";
 import { toOriginMatcher } from "./auth/session-cookie";
 
@@ -74,7 +75,7 @@ async function bootstrap() {
   );
 
   // Documento OpenAPI de la API de catálogo (solo /v1), servido en GET /v1/openapi.json.
-  OpenApiHolder.set(buildOpenApiDocument(app, [CatalogApiModule]));
+  OpenApiHolder.set(buildOpenApiDocument(app, [CatalogApiModule, CatalogApiCommerceModule]));
 
   const port = Number(config.get("PORT") ?? 8080);
   await app.listen(port, "0.0.0.0");
