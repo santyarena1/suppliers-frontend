@@ -7,6 +7,7 @@ import { ImageSyncService } from "../images/image-sync.service";
 import { classifyProduct, NODE_BY_CODE, normalizeTreeKey } from "./classify";
 import { codeFromAcuStockPath, computeGap, gapPriority, templateFor } from "./gaps";
 import { NODO_SOURCE, supplementSourceId, textToHtml, type SpecRow } from "./supplement";
+import { nameConflict } from "../platform-content/name-conflict";
 
 const PAGE = 5_000;
 const WRITE_CHUNK = 1_000;
@@ -149,8 +150,9 @@ export class CatalogTreeService {
   async linkByIdentity() {
     const contents = await this.prisma.platformProductContent.findMany({
       where: { source: ACUSTOCK_SOURCE },
-      select: { id: true, ean: true, partNumber: true, brand: true },
+      select: { id: true, ean: true, partNumber: true, brand: true, name: true },
     });
+    const contentName = new Map(contents.map((c) => [c.id, c.name]));
     const byEan = new Map<string, Set<string>>();
     const byPn = new Map<string, Set<string>>();
     const add = (m: Map<string, Set<string>>, k: string | null, id: string) => {
@@ -183,7 +185,7 @@ export class CatalogTreeService {
     let cursor: string | undefined;
     for (;;) {
       const rows = await this.prisma.providerSyncCache.findMany({
-        select: { id: true, provider: true, externalId: true, ean: true, partNumber: true, brand: true },
+        select: { id: true, provider: true, externalId: true, ean: true, partNumber: true, brand: true, name: true },
         orderBy: { id: "asc" },
         take: PAGE,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -201,6 +203,8 @@ export class CatalogTreeService {
         const master = masterOf.get(key);
         const viaMaster = one(master ? masterContent.get(master) : undefined);
         const hit = viaEan ? { c: viaEan, k: "EAN" } : viaPn ? { c: viaPn, k: "PN" } : viaMaster ? { c: viaMaster, k: "MASTER" } : null;
+        // Mismo EAN o grupo pero el nombre dice otro tamaño, capacidad o modelo: no se vincula.
+        if (hit && nameConflict(contentName.get(hit.c) ?? "", r.name ?? "")) continue;
         if (hit) fresh.push({ contentId: hit.c, provider: r.provider, externalId: r.externalId, matchedBy: hit.k });
       }
     }

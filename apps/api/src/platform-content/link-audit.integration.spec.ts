@@ -39,7 +39,14 @@ d("LinkAuditService contra Postgres", () => {
     await prisma.$disconnect();
   });
 
+  it("borra solo el vínculo que une productos distintos", async () => {
+    await audit.prune();
+    const left = await prisma.platformProductContentLink.findMany({ where: { content: { sourceId: "la-aa" } }, select: { externalId: true } });
+    expect(left.map((l) => l.externalId).sort()).toEqual(["la-2", "la-3"]);
+  });
+
   it("encuentra solo el vínculo que une productos distintos", async () => {
+    await prisma.platformProductContentLink.create({ data: { contentId: (await prisma.platformProductContent.findFirstOrThrow({ where: { sourceId: "la-aa" } })).id, provider: "NEW_BYTES", externalId: "la-1", matchedBy: "SUPPLIER_CODE" } });
     const { conflicts } = await audit.find();
     const mine = conflicts.filter((c) => c.contentSourceId === "la-aa");
     expect(mine).toEqual([expect.objectContaining({ externalId: "la-1", matchedBy: "SUPPLIER_CODE", reason: "AA ≠ AAA" })]);

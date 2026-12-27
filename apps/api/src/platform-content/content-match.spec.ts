@@ -73,4 +73,11 @@ describe("matchContent", () => {
     expect(stats.unknownSuppliers).toEqual({ MAYORISTA_X: 1 });
     expect(stats.sourceUnmatched).toBe(2);
   });
+  it("un código que lleva a una ficha con nombre incompatible (AA y AAA) no se vincula", () => {
+    const catalog = [row("NEW_BYTES", "119975", { sku: "25584", name: "Pila recargable Trust USB-C AAA x2" })];
+    const source = [{ ...product("12925", [{ supplier: "NEW_BYTES", code: "25584" }]), name: "PILAS AA RECARGABLES USB-C TRUST X2" }];
+    const { links, stats } = matchContent(source, catalog, KNOWN);
+    expect(links).toEqual([]);
+    expect(stats.conflicts).toBe(1);
+  });
 });

@@ -23,8 +23,10 @@ export interface LinkConflict {
 /**
  * Revisa los vínculos entre fichas de AcuStock y fichas de distribuidor
  * (PlatformProductContentLink) y encuentra los que unen productos distintos
- * (nombres que no coinciden en tamaño, capacidad, medida o modelo). Por ahora
- * solo informa en el log: con eso se decide si borrarlos.
+ * (nombres que no coinciden en tamaño, capacidad, medida o modelo) y los borra,
+ * dejando cada uno en el log. La importación y el enlace automático ya no los
+ * vuelven a crear (content-match.ts, CatalogTreeService.linkByIdentity). Los
+ * vinculados a mano (NAME) no se tocan.
  */
 @Injectable()
 export class LinkAuditService implements OnApplicationBootstrap {
@@ -35,19 +37,23 @@ export class LinkAuditService implements OnApplicationBootstrap {
   onApplicationBootstrap() {
     if (!cronsAreGloballyEnabled()) return;
     setTimeout(() => {
-      this.report().catch((err: unknown) => this.logger.warn(`Revisión de vínculos de fichas: ${String(err)}`));
+      this.prune().catch((err: unknown) => this.logger.warn(`Revisión de vínculos de fichas: ${String(err)}`));
     }, START_DELAY_MS).unref();
   }
 
-  async report() {
+  /** Borra los vínculos que unen productos distintos y deja la lista en el log. */
+  async prune() {
     const { total, conflicts } = await this.find();
     const byKind: Record<string, number> = {};
     for (const c of conflicts) byKind[c.matchedBy] = (byKind[c.matchedBy] ?? 0) + 1;
-    this.logger.log(`Vínculos de fichas revisados: ${total}, con nombres que no coinciden: ${conflicts.length} ${JSON.stringify(byKind)}`);
+    this.logger.log(`Vínculos de fichas revisados: ${total}, con nombres que no coinciden (se borran): ${conflicts.length} ${JSON.stringify(byKind)}`);
     for (const c of conflicts.slice(0, SAMPLE)) {
-      this.logger.log(`Vínculo dudoso [${c.matchedBy}] ${c.provider} ${c.externalId} «${c.rowName}» ↔ AcuStock ${c.contentSourceId} «${c.contentName}»: ${c.reason}`);
+      this.logger.log(`Vínculo borrado [${c.matchedBy}] ${c.provider} ${c.externalId} «${c.rowName}» ↔ AcuStock ${c.contentSourceId} «${c.contentName}»: ${c.reason}`);
     }
-    return { total, conflicts: conflicts.length, byKind };
+    for (let i = 0; i < conflicts.length; i += PAGE) {
+      await this.prisma.platformProductContentLink.deleteMany({ where: { id: { in: conflicts.slice(i, i + PAGE).map((c) => c.id) } } });
+    }
+    return { total, removed: conflicts.length, byKind };
   }
 
   /** Todos los vínculos con nombres incompatibles. Los cargados a mano (NAME) no se revisan. */

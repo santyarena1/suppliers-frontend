@@ -371,7 +371,7 @@ export class PlatformContentService implements OnModuleInit {
     let cursor: string | undefined;
     for (;;) {
       const page = await this.prisma.providerSyncCache.findMany({
-        select: { id: true, provider: true, externalId: true, sku: true, partNumber: true },
+        select: { id: true, provider: true, externalId: true, sku: true, partNumber: true, name: true },
         orderBy: { id: "asc" },
         take: CATALOG_PAGE,
         ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
