@@ -6,7 +6,8 @@ import { nameConflict } from "./name-conflict";
 /** Se espera un rato después de arrancar: no competir con el arranque ni con las importaciones. */
 const START_DELAY_MS = 3 * 60_000;
 const PAGE = 1_000;
-const SAMPLE = 40;
+/** Se listan todos (son pocos): así se puede revisar uno por uno. */
+const SAMPLE = 1_000;
 
 export interface LinkConflict {
   id: string;

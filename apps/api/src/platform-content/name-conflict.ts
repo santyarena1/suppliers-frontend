@@ -4,15 +4,20 @@
  * EAN pueden coincidir por error (un distribuidor reusa códigos, un pack comparte
  * EAN), pero si un nombre dice «AA» y el otro «AAA», o «8GB» y «16GB», no son el
  * mismo producto. Función pura y conservadora: ante la duda, no hay conflicto.
+ * Afinada con los vínculos reales de producción (dic-2026).
  */
 
 /** Tamaños de pila: si los dos nombres traen uno y no coinciden, son productos distintos. */
 const BATTERY_SIZES = new Set(["aa", "aaa", "aaaa", "9v", "cr2032", "cr2025", "cr2016", "18650", "21700"]);
 
-/** Unidades de capacidad o medida. Variantes que significan lo mismo van a la misma clave. */
+/**
+ * Unidades de capacidad o medida. Variantes que significan lo mismo van a la misma
+ * clave. Sin GHz (base contra turbo de un mismo procesador) ni MB (velocidades de
+ * lectura o caché que cada uno informa distinto).
+ */
 const UNITS: Record<string, string> = {
-  gb: "gb", g: "gb", tb: "tb", t: "tb", mb: "mb",
-  w: "w", watts: "w", kw: "kw", mah: "mah", wh: "wh", v: "v", hz: "hz", mhz: "mhz", ghz: "ghz",
+  gb: "gb", g: "gb", tb: "tb", t: "tb",
+  w: "w", watts: "w", kw: "kw", mah: "mah", wh: "wh", v: "v", hz: "hz", mhz: "mhz",
   mm: "mm", cm: "cm", m: "m", mts: "m", metros: "m",
   pulgadas: "in", pulgada: "in", in: "in", inch: "in",
   lts: "l", l: "l", ml: "ml", kg: "kg", gr: "gr",
@@ -23,6 +28,8 @@ function fold(text: string): string {
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
+    // Lo que va entre paréntesis suele ser un código interno («(8710)»): no describe el producto.
+    .replace(/\([^)]*\)?/g, " ")
     // 15.6" → 15.6 pulgadas; 2,5 → 2.5
     .replace(/(\d)\s*(?:"|''|”)/g, "$1 pulgadas ")
     .replace(/(\d),(\d)/g, "$1.$2");
@@ -50,23 +57,23 @@ function measures(toks: string[]): Map<string, Set<string>> {
   return out;
 }
 
-/** Códigos de modelo: letras y números juntos o números de 3+ cifras que no son una medida («4060», «b550m», «g203»). */
+/**
+ * Números de modelo: solo números sueltos de 3 o más cifras que no son una medida
+ * («5070», «2155»). Los códigos con letras («g4», «gen4», «1080p», «st4000vx016»)
+ * cada distribuidor los escribe a su manera: compararlos da falsas alarmas.
+ */
 function models(toks: string[]): Set<string> {
   const out = new Set<string>();
   toks.forEach((t, i) => {
-    if (!/\d/.test(t) || t.includes(".")) return;
-    if (BATTERY_SIZES.has(t)) return;
-    const glued = /^(\d+)([a-z]+)$/.exec(t);
-    if (glued && UNITS[glued[2]]) return; // 16gb es medida
-    if (/^\d+$/.test(t) && UNITS[toks[i + 1] ?? ""]) return; // 16 gb
-    if (/^x?\d$|^\d+x$|^x\d+$/.test(t)) return; // packs: x2, 2x
-    if (/^\d+$/.test(t) && t.length < 3) return;
+    if (!/^\d{3,}$/.test(t)) return;
+    const next = toks[i + 1] ?? "";
+    if (UNITS[next] || next === "rpm") return; // 750 w, 5400 rpm
     out.add(t);
   });
   return out;
 }
 
-/** El modelo de un lado aparece en el otro, aunque pegado («rtx4060» contiene «4060»). */
+/** El número de un lado aparece en el otro, aunque pegado («rtx4060» contiene «4060»). */
 function modelShared(a: Set<string>, b: Set<string>, aText: string, bText: string): boolean {
   for (const m of a) if (b.has(m) || bText.includes(m)) return true;
   for (const m of b) if (aText.includes(m)) return true;
@@ -74,7 +81,7 @@ function modelShared(a: Set<string>, b: Set<string>, aText: string, bText: strin
 }
 
 /**
- * Motivo del conflicto («AA ≠ AAA», «16gb ≠ 8gb», «modelo g203 ≠ g502») o `null`
+ * Motivo del conflicto («AA ≠ AAA», «16gb ≠ 8gb», «modelo 5070 ≠ 5080») o `null`
  * si los nombres pueden ser el mismo producto.
  */
 export function nameConflict(a: string, b: string): string | null {
@@ -95,8 +102,8 @@ export function nameConflict(a: string, b: string): string | null {
 
   const ca = models(ta);
   const cb = models(tb);
-  const fa = fold(a).replace(/[^a-z0-9]/g, "");
-  const fb = fold(b).replace(/[^a-z0-9]/g, "");
+  const fa = ta.join("");
+  const fb = tb.join("");
   if (ca.size && cb.size && !modelShared(ca, cb, fa, fb)) return `modelo ${[...ca][0]} ≠ ${[...cb][0]}`;
   return null;
 }
