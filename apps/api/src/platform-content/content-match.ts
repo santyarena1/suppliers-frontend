@@ -9,10 +9,14 @@
  * Si dos productos reclaman la misma ficha, no se vincula (ambigua).
  */
 
+import { nameConflict } from "./name-conflict";
+
 export type MatchKind = "SUPPLIER_CODE";
 
 export interface SourceProduct {
   id: string;
+  /** Si viene, un código que lleva a una ficha con nombre incompatible («AA» y «AAA») no se vincula. */
+  name?: string;
   supplierCodes: { supplier: string; code: string }[];
 }
 
@@ -21,6 +25,7 @@ export interface CatalogRow {
   externalId: string;
   sku: string | null;
   partNumber: string | null;
+  name?: string | null;
 }
 
 export interface ContentLink {
@@ -40,6 +45,8 @@ export interface MatchStats {
   byKind: Record<MatchKind, number>;
   byProvider: Record<string, number>;
   ambiguous: number;
+  /** Códigos que llevaban a una ficha con nombre incompatible: no se vincularon. */
+  conflicts: number;
   unknownSuppliers: Record<string, number>;
   unmatchedSample: string[];
 }
@@ -84,12 +91,15 @@ export function matchContent(
   source: SourceProduct[],
   catalog: CatalogRow[],
   knownProviders: ReadonlySet<string>
-): { links: ContentLink[]; stats: MatchStats } {
+): { links: ContentLink[]; stats: MatchStats; held: ContentLink[] } {
   const index = buildCodeIndex(catalog);
   const unknownSuppliers: Record<string, number> = {};
   /** `${provider}|${externalId}` → contenidos que la reclaman. */
   const claims = new Map<string, Set<string>>();
   const rowOf = new Map<string, CatalogRow>();
+  let conflicts = 0;
+  /** Códigos frenados por nombre incompatible: no se crean, pero si ya existían se dejan (los corrige AcuStock). */
+  const held: ContentLink[] = [];
 
   for (const product of source) {
     for (const { supplier, code } of product.supplierCodes) {
@@ -100,6 +110,12 @@ export function matchContent(
       const norm = normalizeCode(code);
       if (!norm) continue;
       for (const row of rowsForCode(index, supplier, norm)) {
+        // El código puede estar mal cargado o reusado: si los nombres se contradicen, no es este producto.
+        if (product.name && row.name && nameConflict(product.name, row.name)) {
+          conflicts++;
+          held.push({ contentId: product.id, provider: row.provider, externalId: row.externalId, matchedBy: "SUPPLIER_CODE" });
+          continue;
+        }
         const key = `${row.provider}|${row.externalId}`;
         rowOf.set(key, row);
         const set = claims.get(key) ?? new Set<string>();
@@ -126,6 +142,7 @@ export function matchContent(
   const unmatched = source.filter((p) => !matched.has(p.id));
   return {
     links,
+    held,
     stats: {
       sourceTotal: source.length,
       sourceMatched: matched.size,
@@ -135,6 +152,7 @@ export function matchContent(
       byKind: { SUPPLIER_CODE: links.length },
       byProvider,
       ambiguous,
+      conflicts,
       unknownSuppliers,
       unmatchedSample: unmatched
         .filter((p) => p.supplierCodes.length > 0)

@@ -17,7 +17,8 @@ const BATTERY_SIZES = new Set(["aa", "aaa", "aaaa", "9v", "cr2032", "cr2025", "c
  */
 const UNITS: Record<string, string> = {
   gb: "gb", g: "gb", tb: "tb", t: "tb",
-  w: "w", watts: "w", kw: "kw", mah: "mah", wh: "wh", v: "v", hz: "hz", mhz: "mhz",
+  // Sin voltios: «220V» y «100-240V» son la misma fuente.
+  w: "w", watts: "w", kw: "kw", mah: "mah", wh: "wh", hz: "hz", mhz: "mhz",
   mm: "mm", cm: "cm", m: "m", mts: "m", metros: "m",
   pulgadas: "in", pulgada: "in", in: "in", inch: "in",
   lts: "l", l: "l", ml: "ml", kg: "kg", gr: "gr",
@@ -33,6 +34,17 @@ function fold(text: string): string {
     // 15.6" → 15.6 pulgadas; 2,5 → 2.5
     .replace(/(\d)\s*(?:"|''|”)/g, "$1 pulgadas ")
     .replace(/(\d),(\d)/g, "$1.$2");
+}
+
+/** Medidas que cada uno redondea distinto (23,8" o 24", 31,5" o 32"): iguales si difieren menos de 5 %. */
+const ROUNDED_UNITS = new Set(["in", "hz", "mm", "cm", "m"]);
+
+function sameValue(unit: string, a: string, b: string): boolean {
+  if (a === b) return true;
+  if (!ROUNDED_UNITS.has(unit)) return false;
+  const x = Number(a);
+  const y = Number(b);
+  return Math.abs(x - y) / Math.max(x, y) < 0.05;
 }
 
 function tokens(text: string): string[] {
@@ -62,16 +74,23 @@ function measures(toks: string[]): Map<string, Set<string>> {
  * («5070», «2155»). Los códigos con letras («g4», «gen4», «1080p», «st4000vx016»)
  * cada distribuidor los escribe a su manera: compararlos da falsas alarmas.
  */
-function models(toks: string[]): Set<string> {
+function models(text: string): Set<string> {
+  // Palabras separadas por espacios: «910-006637» o «XTM-195» son códigos, no un número suelto.
+  const words = fold(text)
+    .split(/[\s,;/]+/)
+    .map((w) => w.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ""))
+    .filter(Boolean);
   const out = new Set<string>();
-  toks.forEach((t, i) => {
-    if (!/^\d{3,}$/.test(t)) return;
-    const next = toks[i + 1] ?? "";
-    if (UNITS[next] || next === "rpm") return; // 750 w, 5400 rpm
-    out.add(t);
+  words.forEach((w, i) => {
+    if (!/^\d{3,}$/.test(w)) return;
+    if (NOT_A_MODEL_AFTER.has(words[i + 1] ?? "")) return; // 750 w, 5400 rpm, 512 ssd
+    out.add(w);
   });
   return out;
 }
+
+/** Palabras que, detrás de un número, dicen que es una medida o una cantidad y no un modelo. */
+const NOT_A_MODEL_AFTER = new Set([...Object.keys(UNITS), "v", "rpm", "dpi", "ssd", "hdd", "emmc", "mbps", "kcalh", "mha", "ansi", "lumenes", "x"]);
 
 /** El número de un lado aparece en el otro, aunque pegado («rtx4060» contiene «4060»). */
 function modelShared(a: Set<string>, b: Set<string>, aText: string, bText: string): boolean {
@@ -97,11 +116,11 @@ export function nameConflict(a: string, b: string): string | null {
   const mb = measures(tb);
   for (const [unit, va] of ma) {
     const vb = mb.get(unit);
-    if (vb && ![...va].some((v) => vb.has(v))) return `${[...va][0]}${unit} ≠ ${[...vb][0]}${unit}`;
+    if (vb && ![...va].some((v) => [...vb].some((w) => sameValue(unit, v, w)))) return `${[...va][0]}${unit} ≠ ${[...vb][0]}${unit}`;
   }
 
-  const ca = models(ta);
-  const cb = models(tb);
+  const ca = models(a);
+  const cb = models(b);
   const fa = ta.join("");
   const fb = tb.join("");
   if (ca.size && cb.size && !modelShared(ca, cb, fa, fb)) return `modelo ${[...ca][0]} ≠ ${[...cb][0]}`;

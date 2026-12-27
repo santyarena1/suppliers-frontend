@@ -331,7 +331,7 @@ export class PlatformContentService implements OnModuleInit {
       );
       await this.heartbeat(runId, { phase: "Cruzando con el catálogo", read: products.length });
       const catalog = await this.loadCatalog();
-      const { links, stats } = matchContent(products, catalog, new Set<string>(KNOWN_PROVIDERS));
+      const { links, stats, held } = matchContent(products, catalog, new Set<string>(KNOWN_PROVIDERS));
       const summary = {
         ...stats,
         catalogRows: catalog.length,
@@ -342,7 +342,7 @@ export class PlatformContentService implements OnModuleInit {
       };
       if (mode === "APPLY") {
         await this.heartbeat(runId, { ...summary, phase: "Cargando contenido" });
-        await this.apply(products, links, (phase) => this.heartbeat(runId, { ...summary, phase }));
+        await this.apply(products, links, held, (phase) => this.heartbeat(runId, { ...summary, phase }));
         this.pcPartsCache.clear();
         this.healthCache = null;
       }
@@ -371,7 +371,7 @@ export class PlatformContentService implements OnModuleInit {
     let cursor: string | undefined;
     for (;;) {
       const page = await this.prisma.providerSyncCache.findMany({
-        select: { id: true, provider: true, externalId: true, sku: true, partNumber: true },
+        select: { id: true, provider: true, externalId: true, sku: true, partNumber: true, name: true },
         orderBy: { id: "asc" },
         take: CATALOG_PAGE,
         ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
@@ -386,7 +386,7 @@ export class PlatformContentService implements OnModuleInit {
    * Upsert del contenido y sincronización de los vínculos por diferencia (sin una
    * transacción larga ni un momento con las fichas vacías). Se puede volver a correr.
    */
-  private async apply(products: AcuStockProduct[], links: ContentLink[], progress: (phase: string) => Promise<void>) {
+  private async apply(products: AcuStockProduct[], links: ContentLink[], held: ContentLink[], progress: (phase: string) => Promise<void>) {
     for (let i = 0; i < products.length; i += CONTENT_CHUNK) {
       const chunk = products.slice(i, i + CONTENT_CHUNK);
       // Lote no interactivo: no tiene el tope de 5 s de las transacciones interactivas.
@@ -412,11 +412,15 @@ export class PlatformContentService implements OnModuleInit {
       where: { content: { source: ACUSTOCK_SOURCE }, matchedBy: "SUPPLIER_CODE" },
       select: { id: true, provider: true, externalId: true, contentId: true, matchedBy: true },
     });
+    // Un código que lleva a una ficha con nombre incompatible no crea vínculo nuevo, pero el que ya estaba
+    // no se borra acá: la corrección va en AcuStock (bandeja de vínculos sospechosos).
+    const keep = new Set(held.map((h) => `${h.provider}|${h.externalId}|${idBySource.get(h.contentId) ?? ""}`));
     const stale: string[] = [];
     for (const e of existing) {
       const key = `${e.provider}|${e.externalId}`;
       const w = wanted.get(key);
       if (w && w.contentId === e.contentId && w.matchedBy === e.matchedBy) wanted.delete(key);
+      else if (!w && keep.has(`${key}|${e.contentId}`)) continue;
       else stale.push(e.id);
     }
 
