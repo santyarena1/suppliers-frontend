@@ -70,6 +70,15 @@ describe("GET /v1/products/match", () => {
     expect(matchProducts(ALL, { ...base, nombre: "Teclado mecánico Redragon" }, 3)).toEqual([]);
   });
 
+  it("un vínculo de NODO con nombre que no coincide (AA ≠ AAA) no cuenta y queda como aviso", () => {
+    const aaa = group("prd_aaa", [row({ provider: "NEW_BYTES", externalId: "119975", name: "Pila recargable Trust USB-C AAA x2", brand: "Trust" })]);
+    const [hit] = matchProducts([aaa], { ...base, vinculadas: new Set(["NEW_BYTES:119975"]), nombreAcuStock: "PILAS AA RECARGABLES USB-C TRUST X2" }, 3);
+    expect(hit).toMatchObject({ puntaje: 0, motivos: [] });
+    expect(hit.avisos[0]).toMatch(/AA ≠ AAA/);
+    const [ok] = matchProducts([aaa], { ...base, vinculadas: new Set(["NEW_BYTES:119975"]), nombreAcuStock: "PILAS AAA RECARGABLES USB-C TRUST X2" }, 3);
+    expect(ok).toMatchObject({ puntaje: MATCH_SCORES.ficha_acustock, avisos: [] });
+  });
+
   it("nameScore pesa doble las palabras con números (modelos)", () => {
     expect(nameScore("rtx 4060", "placa rtx 4060 msi").score).toBeGreaterThan(nameScore("rtx 4060", "placa rtx 3060 msi").score);
   });

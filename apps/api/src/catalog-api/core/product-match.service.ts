@@ -33,29 +33,30 @@ export class ProductMatchService {
     if (!query.nombre?.trim() && !query.ean?.trim() && !query.part_number?.trim() && codigos.length === 0 && !query.acustock_id?.trim()) {
       throw Errors.invalidParameter("Mandá al menos uno: `nombre`, `ean`, `part_number`, `codigos` o `acustock_id`.");
     }
-    const vinculadas = await this.linkedToAcuStock(query.acustock_id);
+    const { vinculadas, nombreAcuStock } = await this.linkedToAcuStock(query.acustock_id);
     const { view, groups, meta } = await this.catalog.allForKey(principal);
-    const hits = matchProducts(groups(), { nombre: query.nombre, marca: query.marca, ean: query.ean, partNumber: query.part_number, codigos, vinculadas }, query.limite ?? 3);
+    const hits = matchProducts(groups(), { nombre: query.nombre, marca: query.marca, ean: query.ean, partNumber: query.part_number, codigos, vinculadas, nombreAcuStock }, query.limite ?? 3);
     return {
       data: hits.map((hit) => ({
         producto: productView(hit.group, view.ctx),
         puntaje: hit.puntaje,
-        motivo: hit.motivos[0].detalle,
+        motivo: hit.motivos[0]?.detalle ?? null,
         motivos: hit.motivos,
+        avisos: hit.avisos,
       })),
       meta: { ...meta, fichaAcuStock: query.acustock_id ? vinculadas.size > 0 : null },
     };
   }
 
-  private async linkedToAcuStock(id: string | undefined): Promise<Set<string>> {
+  private async linkedToAcuStock(id: string | undefined): Promise<{ vinculadas: Set<string>; nombreAcuStock?: string }> {
     const sourceId = id?.trim();
-    if (!sourceId) return new Set();
-    const links = await this.prisma.platformProductContentLink.findMany({
-      where: { content: { source: "ACUSTOCK", sourceId } },
-      select: { provider: true, externalId: true },
-      take: 200,
+    if (!sourceId) return { vinculadas: new Set() };
+    const content = await this.prisma.platformProductContent.findUnique({
+      where: { source_sourceId: { source: "ACUSTOCK", sourceId } },
+      select: { name: true, links: { select: { provider: true, externalId: true }, take: 200 } },
     });
-    return new Set(links.map((l) => `${l.provider}:${l.externalId}`));
+    if (!content) return { vinculadas: new Set() };
+    return { vinculadas: new Set(content.links.map((l) => `${l.provider}:${l.externalId}`)), nombreAcuStock: content.name };
   }
 }
 

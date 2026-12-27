@@ -1,5 +1,6 @@
 import { normalizeBrandKey, normalizeEan } from "../../catalog/catalog-enrichment";
 import { searchTokens } from "../../providers/catalog-search";
+import { nameConflict } from "../../platform-content/name-conflict";
 import type { ProductGroup } from "./projection";
 
 /**
@@ -17,6 +18,8 @@ export interface MatchInput {
   codigos: [string, string][];
   /** Fichas del distribuidor que NODO ya vinculó a ese producto de AcuStock (`provider:externalId`). */
   vinculadas: Set<string>;
+  /** Nombre del producto en AcuStock (para desconfiar de un vínculo que une productos distintos). */
+  nombreAcuStock?: string;
 }
 
 export type MatchReason =
@@ -31,6 +34,8 @@ export interface MatchHit {
   group: ProductGroup;
   puntaje: number;
   motivos: { motivo: MatchReason; detalle: string; puntaje: number }[];
+  /** Lo que se descartó y conviene revisar (ej. un vínculo de NODO con nombre que no coincide). */
+  avisos: string[];
 }
 
 export const MATCH_SCORES: Record<Exclude<MatchReason, "nombre">, number> = {
@@ -91,12 +96,18 @@ export function matchProducts(groups: readonly ProductGroup[], input: MatchInput
   const hits: MatchHit[] = [];
   for (const group of groups) {
     const motivos: MatchHit["motivos"] = [];
+    const avisos: string[] = [];
     const add = (motivo: MatchReason, detalle: string, puntaje: number) => {
       if (!motivos.some((m) => m.motivo === motivo)) motivos.push({ motivo, detalle, puntaje });
     };
     for (const { row } of group.rows) {
       const key = `${row.provider}:${row.externalId}`;
-      if (input.vinculadas.has(key)) add("ficha_acustock", `NODO ya vinculó la ficha ${row.provider} ${row.externalId} a este producto de AcuStock`, MATCH_SCORES.ficha_acustock);
+      if (input.vinculadas.has(key)) {
+        // Un vínculo mal hecho (código reusado, pack con el mismo EAN) no vale si los nombres se contradicen.
+        const conflict = input.nombreAcuStock ? nameConflict(input.nombreAcuStock, row.name) : null;
+        if (conflict) avisos.push(`NODO tiene vinculada la ficha ${row.provider} ${row.externalId} a este producto de AcuStock, pero los nombres no coinciden (${conflict}): no se tomó en cuenta`);
+        else add("ficha_acustock", `NODO ya vinculó la ficha ${row.provider} ${row.externalId} a este producto de AcuStock`, MATCH_SCORES.ficha_acustock);
+      }
       for (const own of [row.externalId, row.sku, row.partNumber]) {
         const hit = codes.get(`${row.provider}|${normCode(own)}`);
         if (own && hit) add("codigo_distribuidor", `mismo código ${hit}`, MATCH_SCORES.codigo_distribuidor);
@@ -116,10 +127,13 @@ export function matchProducts(groups: readonly ProductGroup[], input: MatchInput
       const score = Math.min(NAME_MAX, n.score + (n.score > 0 ? brandBonus : 0));
       if (score >= NAME_MIN) add("nombre", `nombre parecido (${n.shared} de ${n.total} palabras${brandBonus ? ", misma marca" : ""})`, score);
     }
-    if (motivos.length === 0) continue;
+    if (motivos.length === 0) {
+      if (avisos.length) hits.push({ group, puntaje: 0, motivos: [], avisos });
+      continue;
+    }
     motivos.sort((a, b) => b.puntaje - a.puntaje);
     const puntaje = Math.min(100, motivos[0].puntaje + EXTRA_SIGNAL * (motivos.length - 1));
-    hits.push({ group, puntaje, motivos });
+    hits.push({ group, puntaje, motivos, avisos });
   }
   return hits.sort((a, b) => b.puntaje - a.puntaje || b.group.rows.length - a.group.rows.length).slice(0, limit);
 }
