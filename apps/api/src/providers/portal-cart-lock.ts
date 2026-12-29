@@ -21,6 +21,20 @@ export function withPortalCartLock<T>(key: string, task: () => Promise<T>): Prom
   return run;
 }
 
+/**
+ * Igual que `withPortalCartLock`, pero `cleanup` corre después de responder: el
+ * comercio no espera la limpieza, y la próxima operación de la cuenta sí.
+ */
+export function withPortalCartLockThen<T>(key: string, task: () => Promise<{ value: T; cleanup: () => Promise<void> }>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    void withPortalCartLock(key, async () => {
+      const { value, cleanup } = await task();
+      resolve(value);
+      await cleanup();
+    }).catch(reject);
+  });
+}
+
 /** Clave de la cuenta del portal: proveedor + nro. de cliente o usuario. */
 export function portalAccountKey(provider: string, account: string | undefined): string {
   return `${provider}:${(account ?? "").trim().toLowerCase()}`;

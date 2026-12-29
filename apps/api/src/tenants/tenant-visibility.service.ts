@@ -1,3 +1,4 @@
+import { learnedIibb } from "../pricing/learned-iibb";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import {
   getPlanCapabilities,
@@ -120,7 +121,14 @@ export class TenantVisibilityService {
     if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
       throw new BadRequestException("Porcentaje de percepción fuera de rango");
     }
-    const learnedIibbPercent = Math.round(percent * 100) / 100;
+    // Un % que no es redondo está mal calculado: se conserva el que había.
+    const learnedIibbPercent = learnedIibb(percent);
+    if (learnedIibbPercent == null) {
+      const current = await this.prisma.providerSyncConfig.findUnique({
+        where: { tenantId_provider: { tenantId, provider } },
+      });
+      return purchaseFromConfig(provider, current ?? undefined);
+    }
     const config = await this.prisma.providerSyncConfig.upsert({
       where: { tenantId_provider: { tenantId, provider } },
       create: { tenantId, provider, learnedIibbPercent, learnedIibbAt: new Date() },
@@ -805,7 +813,7 @@ function purchaseFromConfig(
     priceChannel,
     manualIibbPercent: config?.manualIibbPercent == null ? null : Number(config.manualIibbPercent),
     manualPerceptionsPercent: config?.manualPerceptionsPercent == null ? null : Number(config.manualPerceptionsPercent),
-    learnedIibbPercent: config?.learnedIibbPercent == null ? null : Number(config.learnedIibbPercent),
+    learnedIibbPercent: learnedIibb(config?.learnedIibbPercent),
     learnedIibbAt: config?.learnedIibbAt ? new Date(config.learnedIibbAt).toISOString() : null,
     paymentOptions: parsePaymentOptions(config?.paymentOptions),
   };

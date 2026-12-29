@@ -5,6 +5,11 @@ export const NB_API_BASE = "https://api.nb.com.ar/v1";
 export const NB_SITE_BASE = "https://www.nb.com.ar";
 
 const AXIOS_TIMEOUT = 30_000;
+/**
+ * El catálogo entero (`GET /`) pesa mucho: a los 30 s se cortaba a la mitad, y la
+ * sincronización caía a la lista CSV, que trae menos de la mitad de los productos.
+ */
+const CATALOG_TIMEOUT = 150_000;
 
 export interface NbCredentials {
   token?: string;
@@ -106,7 +111,7 @@ export class NewBytesApiClient {
       url,
       params: opts.params,
       data: opts.data,
-      timeout: opts.timeout ?? AXIOS_TIMEOUT,
+      timeout: opts.timeout ?? (path === "/" ? CATALOG_TIMEOUT : AXIOS_TIMEOUT),
       headers: {
         Authorization: `Bearer ${this.jwt}`,
         Accept: "application/json",

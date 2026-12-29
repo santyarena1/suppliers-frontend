@@ -1,3 +1,4 @@
+import { learnedIibb } from "../../pricing/learned-iibb";
 import { Injectable, Logger } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { resolveCatalogDisplay, type CatalogEnrichmentContext } from "../../catalog/catalog-enrichment";
@@ -166,7 +167,7 @@ export class CatalogSnapshotService {
           ? {
               manualIibbPercent: num(config.manualIibbPercent),
               manualPerceptionsPercent: num(config.manualPerceptionsPercent),
-              learnedIibbPercent: num(config.learnedIibbPercent),
+              learnedIibbPercent: learnedIibb(config.learnedIibbPercent),
             }
           : NO_PERCEPTIONS;
         const row = toRow(offer, rules.get(offer.provider) ?? NO_RULES, strict.has(offer.provider), policy, enrichment, aiImages, saleRules);

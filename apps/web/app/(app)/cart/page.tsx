@@ -35,6 +35,7 @@ import {
   type TaxLine,
 } from "@/lib/tax";
 import { cartLinesFromItems, useCheckoutWarmup, useWarmAllCheckoutCarts } from "@/lib/checkoutWarmup";
+import { observedIibbPercent } from "@/lib/observed-iibb";
 import { rememberIibbRate, getIibbRatePercent, useIibbRatesEpoch } from "@/lib/iibb-rates";
 import {
   ALL_PROVIDERS,
@@ -471,7 +472,8 @@ function CartPageInner() {
     : undefined;
   const elitExtra: TaxExtra | undefined = elitQuoted
     ? {
-        shippingUSD: elitQuoted.shippingCost ?? 0,
+        // Elit manda -0,001 cuando el envío no se cobra.
+        shippingUSD: Math.max(0, elitQuoted.shippingCost ?? 0),
         perceptionsUSD: elitQuoted.perceptions ?? 0,
         perceptionLines: elitQuoted.perceptionLines ?? [],
         quotedVatUSD: quotedAmount(elitQuoted.vat),
@@ -639,51 +641,33 @@ function CartPageInner() {
   }, [invidQuoted]);
   useEffect(() => {
     if (!elitQuoted) return;
-    const perc = elitQuoted.perceptions ?? 0;
-    const net = elitQuoted.subtotal ?? 0;
-    if (perc > 0.0005 && net > 0) {
-      rememberIibbRate("ELIT", (perc / net) * 100);
-    }
+    const pct = observedIibbPercent(elitQuoted.perceptions, elitQuoted.subtotal, elitQuoted.shippingCost);
+    if (pct != null) rememberIibbRate("ELIT", pct);
   }, [elitQuoted]);
   useEffect(() => {
     if (!nbQuoted) return;
-    const perc = nbQuoted.perceptions ?? 0;
-    const net = nbQuoted.subtotal ?? 0;
-    if (perc > 0.0005 && net > 0) {
-      rememberIibbRate("NEW_BYTES", (perc / net) * 100);
-    }
+    const pct = observedIibbPercent(nbQuoted.perceptions, nbQuoted.subtotal);
+    if (pct != null) rememberIibbRate("NEW_BYTES", pct);
   }, [nbQuoted]);
   useEffect(() => {
     if (!airQuoted) return;
-    const perc = airPerc;
-    const net = airQuoted.subtotal ?? 0;
-    if (perc > 0.0005 && net > 0) {
-      rememberIibbRate("AIR", (perc / net) * 100);
-    }
+    const pct = observedIibbPercent(airPerc, airQuoted.subtotal);
+    if (pct != null) rememberIibbRate("AIR", pct);
   }, [airQuoted, airPerc]);
   useEffect(() => {
     if (!ptQuoted) return;
-    const perc = ptQuoted.perceptionsAmount ?? 0;
-    const net = ptQuoted.subtotal ?? 0;
-    if (perc > 0.0005 && net > 0) {
-      rememberIibbRate("POLYTECH", (perc / net) * 100);
-    }
+    const pct = observedIibbPercent(ptQuoted.perceptionsAmount, ptQuoted.subtotal);
+    if (pct != null) rememberIibbRate("POLYTECH", pct);
   }, [ptQuoted]);
   useEffect(() => {
     if (!sbQuoted) return;
-    const perc = sbQuoted.perceptions ?? 0;
-    const net = sbQuoted.subtotal ?? 0;
-    if (perc > 0.0005 && net > 0) {
-      rememberIibbRate("SOLUTION_BOX", (perc / net) * 100);
-    }
+    const pct = observedIibbPercent(sbQuoted.perceptions, sbQuoted.subtotal, sbQuoted.shippingCost);
+    if (pct != null) rememberIibbRate("SOLUTION_BOX", pct);
   }, [sbQuoted]);
   useEffect(() => {
     if (!ntQuoted) return;
-    const perc = ntQuoted.perceptions ?? 0;
-    const net = ntQuoted.subtotal ?? 0;
-    if (perc > 0.0005 && net > 0) {
-      rememberIibbRate("NEW_TREE", (perc / net) * 100);
-    }
+    const pct = observedIibbPercent(ntQuoted.perceptions, ntQuoted.subtotal);
+    if (pct != null) rememberIibbRate("NEW_TREE", pct);
   }, [ntQuoted]);
 
   const grand = useMemo(() => {

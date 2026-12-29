@@ -7,7 +7,7 @@ import { parseInvidCheckoutPage } from "./invid-checkout.parser";
  * Portal de Invid falso con el checkout de noviembre 2026: `carrito.php`
  * arma la página con `data-csrf` y las acciones van por POST con JSON.
  */
-function fakePortal(stock: Record<string, number> = {}) {
+function fakePortal(stock: Record<string, number> = {}, rejects: string[] = []) {
   let cart: { code: string; qty: number }[] = [];
   const calls: string[] = [];
   const CSRF = "tok123";
@@ -89,6 +89,9 @@ ${cart.length === 0 ? "<p>Tu carrito está vacío</p>" : `<form id="checkout-for
       if (accion === "cotizar") {
         if (!body.get("direccion")) return json({ exito: false, mensaje: "Seleccioná una dirección" });
         if (body.get("entrega") === "3" && !body.get("expreso")) return json({ exito: false, mensaje: "Seleccioná una expreso disponible para tu empresa." });
+        // Como responde Invid: un solo producto sin stock tira la cotización entera.
+        const bad = cart.find((l) => rejects.includes(l.code));
+        if (bad) return json({ exito: false, mensaje: `No hay stock suficiente de «Producto ${bad.code}» (Cód. ${bad.code}). Reducí la cantidad o quitá el producto del carrito para continuar.` });
         const envio = body.get("entrega") === "6" ? 11.19 : body.get("entrega") === "5" ? 6.01 : 0;
         return json({ exito: true, cotizacion: quote(envio) });
       }
@@ -167,6 +170,8 @@ describe("Invid: checkout nuevo (carrito.php con acciones JSON)", () => {
     expect(preview.suggestedDelivery.value).toBe("1");
     // Lo que había antes en el portal no entra y la sesión queda vacía.
     expect(portal.calls.filter((c) => c.startsWith("sumar"))).toEqual(["sumar 0418533x1", "sumar 0418738x2"]);
+    // El vaciado corre después de responder, para que el comercio no lo espere.
+    await new Promise((r) => setTimeout(r, 20));
     expect(portal.cart()).toEqual([]);
   });
 
@@ -192,6 +197,38 @@ describe("Invid: checkout nuevo (carrito.php con acciones JSON)", () => {
     const preview = await service.preview(CREDS, { items: [{ code: "999", qty: 1 }], addressId: "7545", paymentOption: "67" });
     expect(preview.itemErrors).toEqual([{ code: "999", name: undefined, message: "El producto no existe" }]);
     expect(preview.stockOk).toBe(false);
+  });
+
+  const MIXED = { items: [{ code: "0418533", qty: 1 }, { code: "0415850", qty: 1, name: "Disco" }, { code: "0418738", qty: 1 }], addressId: "7545", paymentOption: "67" };
+
+  it("si Invid rechaza un producto por stock, marca ese y cotiza el resto", async () => {
+    const portal = fakePortal({}, ["0415850"]);
+    const { service } = makeService();
+    const preview = await service.preview(CREDS, MIXED, { tenantId: "t" });
+    expect(preview.itemErrors.map((e) => [e.code, e.name])).toEqual([["0415850", "Disco"]]);
+    expect(preview.items.map((i) => [i.code, i.price])).toEqual([["0418533", 100], ["0418738", 100]]);
+    expect(preview.subtotal).toBe(200);
+    expect(preview.stockOk).toBe(false);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(portal.cart()).toEqual([]);
+  });
+
+  it("al confirmar no aparta nada: si falta un producto el pedido no sale", async () => {
+    const portal = fakePortal({}, ["0415850"]);
+    const { service } = makeService();
+    await expect(service.submitDraft(AUTOR, CREDS, MIXED)).rejects.toThrow("No hay stock suficiente");
+    expect(portal.calls).not.toContain("confirmar");
+  });
+
+  it("un corte de conexión al cargar no se informa como falta de stock", async () => {
+    fakePortal();
+    const real = (axios.request as unknown as jest.Mock).getMockImplementation() as (c: unknown) => Promise<unknown>;
+    jest.spyOn(axios, "request").mockImplementation((async (config: { url?: string }) => {
+      if (config.url?.endsWith("/servicios.php")) throw new Error("socket hang up");
+      return real(config);
+    }) as never);
+    const { service } = makeService();
+    await expect(service.preview(CREDS, MIXED, { tenantId: "t" })).rejects.toThrow("Invid no respondió al cargar");
   });
 
   it("una dirección que no es de la cuenta no se cotiza", async () => {

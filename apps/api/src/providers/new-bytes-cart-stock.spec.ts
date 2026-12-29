@@ -105,6 +105,49 @@ describe("New Bytes: stock real del catálogo", () => {
     expect(api.post).toHaveBeenCalledWith("carrito/process", expect.anything());
   });
 
+  it("un catálogo que tarda no frena la cotización, y sirve para la siguiente", async () => {
+    const { service, api } = setup([row(111, 5)]);
+    const portal = api.get.getMockImplementation()!;
+    let release = () => {};
+    const slow = new Promise<void>((r) => (release = r));
+    api.get.mockImplementation(async (path: string) => {
+      if (path === "/") await slow;
+      return portal(path);
+    });
+    const items = [{ code: "111", qty: 1 }, { code: "999", qty: 1 }];
+    const first = await service.syncCart(CREDS, { items });
+    expect(first.stockOk).toBe(true);
+    release();
+    await new Promise((r) => setTimeout(r, 10));
+    const second = await service.syncCart(CREDS, { items });
+    expect(second.stockOk).toBe(false);
+    expect(api.get.mock.calls.filter(([p]) => p === "/")).toHaveLength(1);
+  });
+
+  it("si el catálogo falla no lo vuelve a pedir en cada cotización", async () => {
+    const { service, api } = setup("falla");
+    await service.syncCart(CREDS, { items: [{ code: "111", qty: 1 }] });
+    await service.syncCart(CREDS, { items: [{ code: "111", qty: 2 }] });
+    expect(api.get.mock.calls.filter(([p]) => p === "/")).toHaveLength(1);
+  });
+
+  it("si New Bytes no vació lo de antes, vacía y carga de nuevo", async () => {
+    const { service, api } = setup([row(111, 5), row(222, 5)]);
+    const patch = api.patch.getMockImplementation()!;
+    const post = api.post.getMockImplementation()!;
+    await api.post("carrito/item", [{ productId: 222, amount: 1 }]);
+    let first = true;
+    let old: { productId: number; amount: number }[] = [{ productId: 222, amount: 1 }];
+    api.patch.mockImplementation(async (path) => {
+      if (first) { first = false; return { ok: false }; }
+      old = [];
+      return patch(path);
+    });
+    api.post.mockImplementation(async (path, body) => post(path, path === "carrito/item" ? [...old, ...(body ?? [])] : body));
+    const cart = await service.syncCart(CREDS, { items: [{ code: "111", qty: 1 }] });
+    expect(cart.items.map((i) => i.code)).toEqual(["111"]);
+  });
+
   it("si el catálogo no se puede leer no frena el pedido", async () => {
     const { service, api } = setup("falla");
     await service.submitDraft(AUTHOR, CREDS, order([{ code: "111", qty: 3, name: "Mouse" }]));

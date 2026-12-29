@@ -17,6 +17,7 @@ import { RequiresActiveSubscription, RequiresCapability } from "../tenants/entit
 import { ProvidersService } from "./providers.service";
 import { isPcStep } from "../platform-content/pc-specs";
 import { InvidAccountService } from "./invid-account.service";
+import { forgetSharedPreviews, sharedPreview } from "./shared-preview";
 import { InvidOrderService } from "./invid-order.service";
 import { NewBytesAccountService } from "./new-bytes-account.service";
 import { NewBytesOrderService } from "./new-bytes-order.service";
@@ -219,10 +220,11 @@ export class ProvidersController {
   @RequiresCapability("directCheckout")
   @Post("providers/INVID/checkout/preview")
   async invidCheckoutPreview(@CurrentTenant() tenant: TenantContext, @Body() dto: InvidCheckoutPreviewDto) {
-    return this.invidOrderService.preview(await this.invidCredentials(tenant), dto, {
+    const credentials = await this.invidCredentials(tenant);
+    return sharedPreview(tenant.tenantId, "INVID", dto, () => this.invidOrderService.preview(credentials, dto, {
       tenantId: tenant.tenantId,
       dropPortalCodes: dto.dropPortalCodes,
-    });
+    }));
   }
 
   /** Crea el borrador en Invid (pedido pendiente) y guarda una copia en Nodo. */
@@ -235,6 +237,7 @@ export class ProvidersController {
   ) {
     const held = await this.hold(tenant, user.userId, "INVID", dto);
     if (held) return held;
+    forgetSharedPreviews(tenant.tenantId, "INVID");
     return this.invidOrderService.submitDraft(this.author(user, tenant), await this.invidCredentials(tenant), dto);
   }
 
@@ -389,10 +392,11 @@ export class ProvidersController {
   @RequiresCapability("directCheckout")
   @Post("providers/NEW_BYTES/checkout/preview")
   async newBytesCheckoutPreview(@CurrentTenant() tenant: TenantContext, @Body() dto: NewBytesCheckoutPreviewDto) {
-    return this.newBytesOrderService.preview(await this.newBytesCredentials(tenant), dto, {
+    const credentials = await this.newBytesCredentials(tenant);
+    return sharedPreview(tenant.tenantId, "NEW_BYTES", dto, () => this.newBytesOrderService.preview(credentials, dto, {
       tenantId: tenant.tenantId,
       dropPortalCodes: dto.dropPortalCodes,
-    });
+    }));
   }
 
   /** POST /carrito/process: retiro ({ note, medioDePagoId }) o envío (cotización + idDirCli). */
@@ -405,6 +409,7 @@ export class ProvidersController {
   ) {
     const held = await this.hold(tenant, user.userId, "NEW_BYTES", dto);
     if (held) return held;
+    forgetSharedPreviews(tenant.tenantId, "NEW_BYTES");
     return this.newBytesOrderService.submitDraft(
       this.author(user, tenant),
       await this.newBytesCredentials(tenant),
@@ -513,7 +518,8 @@ export class ProvidersController {
   @RequiresCapability("directCheckout")
   @Post("providers/AIR/checkout/preview")
   async airPreview(@CurrentTenant() tenant: TenantContext, @Body() dto: AirCheckoutPreviewDto) {
-    return this.airOrderService.preview(await this.credentialsOf(tenant, "AIR"), {
+    const credentials = await this.credentialsOf(tenant, "AIR");
+    return sharedPreview(tenant.tenantId, "AIR", dto, () => this.airOrderService.preview(credentials, {
       items: dto.items,
       sucursal: dto.sucursal ?? "",
       vendedor: dto.vendedor ?? "",
@@ -521,7 +527,7 @@ export class ProvidersController {
       entrega: dto.entrega ?? "01",
       transporte: dto.transporte,
       notes: dto.notes,
-    }, { tenantId: tenant.tenantId, dropPortalCodes: dto.dropPortalCodes });
+    }, { tenantId: tenant.tenantId, dropPortalCodes: dto.dropPortalCodes }));
   }
 
   @RequiresCapability("directCheckout")
@@ -533,6 +539,7 @@ export class ProvidersController {
   ) {
     const held = await this.hold(tenant, user.userId, "AIR", dto);
     if (held) return held;
+    forgetSharedPreviews(tenant.tenantId, "AIR");
     return this.airOrderService.submitDraft(this.author(user, tenant), await this.credentialsOf(tenant, "AIR"), dto);
   }
 
@@ -632,10 +639,11 @@ export class ProvidersController {
   @RequiresCapability("directCheckout")
   @Post("providers/ELIT/checkout/preview")
   async elitPreview(@CurrentTenant() tenant: TenantContext, @Body() dto: ElitCheckoutPreviewDto) {
-    return this.elitOrderService.preview(await this.credentialsOf(tenant, "ELIT"), dto, {
+    const credentials = await this.credentialsOf(tenant, "ELIT");
+    return sharedPreview(tenant.tenantId, "ELIT", dto, () => this.elitOrderService.preview(credentials, dto, {
       tenantId: tenant.tenantId,
       dropPortalCodes: dto.dropPortalCodes,
-    });
+    }));
   }
 
   @RequiresCapability("directCheckout")
@@ -647,6 +655,7 @@ export class ProvidersController {
   ) {
     const held = await this.hold(tenant, user.userId, "ELIT", dto);
     if (held) return held;
+    forgetSharedPreviews(tenant.tenantId, "ELIT");
     return this.elitOrderService.submitDraft(this.author(user, tenant), await this.credentialsOf(tenant, "ELIT"), dto);
   }
 

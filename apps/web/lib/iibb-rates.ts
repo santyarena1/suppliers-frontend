@@ -9,6 +9,7 @@ import {
   MY_PROVIDERS_UPDATED,
   type Provider,
 } from "@/lib/api";
+import { isRoundIibb } from "@/lib/observed-iibb";
 import { parsePurchasePolicy } from "@/lib/purchase-pricing";
 
 const STORAGE_KEY = "pref_iibb_rates";
@@ -57,8 +58,7 @@ export const IIBB_SOURCE_LABEL: Record<IibbRateSource, string> = {
 };
 
 function formatPct(percent: number): string {
-  const n = Math.round(percent * 10) / 10;
-  return `${Number.isInteger(n) ? String(n) : n.toFixed(1)}%`;
+  return `${Math.round(percent * 100) / 100}%`;
 }
 
 function clampRate(n: number): number | null {
@@ -82,7 +82,19 @@ function parseRateMap(raw: unknown): Record<string, number> {
   return out;
 }
 
+/** Lo aprendido del carrito que no es redondo quedó mal calculado: no se usa. */
 function readFile(): StoredFile {
+  const file = readRawFile();
+  for (const [provider, rate] of Object.entries(file.rates)) {
+    if (file.sources[provider] === "cart" && !isRoundIibb(rate)) {
+      delete file.rates[provider];
+      delete file.sources[provider];
+    }
+  }
+  return file;
+}
+
+function readRawFile(): StoredFile {
   if (typeof window === "undefined") return { rates: {}, sources: {} };
   try {
     const raw = localStorage.getItem(storageKey());
@@ -153,7 +165,7 @@ function learnedIibbFor(provider: string): number | null {
   const pct = found?.purchase?.learnedIibbPercent;
   if (pct == null) return null;
   const n = Number(pct);
-  return Number.isFinite(n) && n > 0 ? clampRate(n) : null;
+  return isRoundIibb(n) && n > 0 ? clampRate(n) : null;
 }
 
 /** El % manual del proveedor, del cache sincrónico de /my/providers. */
@@ -262,7 +274,7 @@ export function clearIibbRate(provider: string): void {
  * máquina— para que la percepción desapareciera de la búsqueda.
  */
 export function rememberIibbRate(provider: string, percent: number): void {
-  if (!Number.isFinite(percent) || percent <= 0 || percent > 100) return;
+  if (!isRoundIibb(percent) || percent <= 0 || percent > 100) return;
   const anterior = getIibbRatePercent(provider);
   setIibbRate(provider, percent, "cart");
   const next = clampRate(percent);

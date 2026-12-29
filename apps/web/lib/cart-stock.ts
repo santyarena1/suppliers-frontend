@@ -18,7 +18,9 @@ type QuotedItem = { code: string; qty: number; stock?: number | null; error?: st
 export type QuoteForStock = {
   items?: QuotedItem[] | null;
   /** Lo que el portal rechazó explícitamente por stock (Elit). */
-  unavailable?: { code: string }[] | null;
+  unavailable?: { code: string; message?: string }[] | null;
+  /** Productos que Invid no dejó cotizar. */
+  itemErrors?: { code: string; message: string }[] | null;
 };
 
 /**
@@ -35,8 +37,8 @@ export function stockIssuesFor(cartItems: CartItem[], quote: QuoteForStock | nul
   const wanted = new Map<string, number>();
   for (const it of online) wanted.set(it.externalId, (wanted.get(it.externalId) ?? 0) + it.qty);
 
-  for (const line of quote.unavailable ?? []) {
-    if (wanted.has(line.code)) issues.set(line.code, { kind: "out", code: line.code });
+  for (const line of [...(quote.unavailable ?? []), ...(quote.itemErrors ?? [])]) {
+    if (wanted.has(line.code)) issues.set(line.code, { kind: "out", code: line.code, message: line.message });
   }
 
   const quoted = quote.items ?? [];

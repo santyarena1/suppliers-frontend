@@ -155,7 +155,7 @@ export class ElitOrderService {
    * tenga el carrito del portal en ese momento.
    */
   async shippingOptions(credentials: Record<string, string>): Promise<PortalShippingOptions> {
-    const api = await ElitWebClient.login(credentials);
+    const api = await ElitWebClient.login(credentials, { cartOnly: true });
     const summary = elitData<Record<string, unknown>>(await api.getJson("cart/summary"));
     const methods = publicSummary(summary, []).shippingMethods;
     if (methods.length === 0) return atCheckout("ELIT");
@@ -259,7 +259,7 @@ export class ElitOrderService {
     loadedFor?: string
   ) {
     if (input.items.length === 0) throw new BadRequestException("No hay productos de Elit en el pedido");
-    const api = await ElitWebClient.login(credentials);
+    const api = await ElitWebClient.login(credentials, { cartOnly: true });
     let items = input.items;
     let sync: CartSyncChanges | undefined;
     let current: Record<string, unknown> | undefined;
@@ -357,7 +357,7 @@ export class ElitOrderService {
   ) {
     const preview = await this.previewUnlocked(credentials, input);
     if (preview.unavailable.length > 0) throw noStockError(preview.unavailable);
-    const api = await ElitWebClient.login(credentials);
+    const api = await ElitWebClient.login(credentials, { cartOnly: true });
     const missing = await this.syncCart(api, input.items);
     if (missing.length > 0) throw noStockError(missing);
     const summary = elitData<Record<string, unknown>>(await api.getJson("cart/summary"));

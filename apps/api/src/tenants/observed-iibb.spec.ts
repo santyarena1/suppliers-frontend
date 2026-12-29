@@ -1,4 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
+import { learnedIibb } from "../pricing/learned-iibb";
 import { TenantVisibilityService } from "./tenant-visibility.service";
 
 /** Prisma mínimo: solo el upsert que toca este caso. */
@@ -16,7 +17,8 @@ function prismaFalso() {
     schemeIvaAdjustment: null,
     schemeDiscountPercent: null,
   }));
-  return { prisma: { providerSyncConfig: { upsert } }, upsert };
+  const findUnique = jest.fn(async () => ({ provider: "NEW_BYTES", learnedIibbPercent: 7 }));
+  return { prisma: { providerSyncConfig: { upsert, findUnique } }, upsert };
 }
 
 function servicio() {
@@ -40,10 +42,24 @@ describe("recordObservedIibb", () => {
     );
   });
 
-  it("redondea a dos decimales, que es lo que entra en la columna", async () => {
+  it("un % que no es redondo está mal calculado: se conserva el que había", async () => {
+    const { svc, upsert } = servicio();
+    const purchase = await svc.recordObservedIibb("t1", "NEW_BYTES", 7.7);
+    expect(purchase.learnedIibbPercent).toBe(7);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("acepta medios y cuartos, y corrige el resto de redondeo", async () => {
     const { svc } = servicio();
-    const purchase = await svc.recordObservedIibb("t1", "NEW_BYTES", 3.14159);
-    expect(purchase.learnedIibbPercent).toBe(3.14);
+    expect((await svc.recordObservedIibb("t1", "NEW_BYTES", 2.5)).learnedIibbPercent).toBe(2.5);
+    expect((await svc.recordObservedIibb("t1", "NEW_BYTES", 3.004)).learnedIibbPercent).toBe(3);
+  });
+
+  it("los % raros que ya estaban guardados no se usan", () => {
+    expect(learnedIibb(7.7)).toBeNull();
+    expect(learnedIibb("3.21")).toBeNull();
+    expect(learnedIibb("7.00")).toBe(7);
+    expect(learnedIibb(null)).toBeNull();
   });
 
   it("acepta 0: es el portal diciendo que no cobra percepción", async () => {

@@ -26,6 +26,19 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.41.2",
+    date: "2026-12-29",
+    title: "Carritos más rápidos y percepciones bien calculadas",
+    changes: [
+      { kind: "improved", text: "Los carritos de los distribuidores se arman más rápido: el mismo carrito ya no se cotiza varias veces seguidas en cada pestaña o computadora." },
+      { kind: "improved", text: "New Bytes ya no espera a bajar su catálogo completo para mostrarte el carrito." },
+      { kind: "fixed", text: "Si Invid rechaza un producto por falta de stock, NODO marca ese solo y cotiza el resto. Antes se caía toda la cotización." },
+      { kind: "fixed", text: "Un corte de conexión con Invid ya no aparece como producto sin stock." },
+      { kind: "fixed", text: "El % de percepción de IIBB que NODO toma del carrito ya no se infla con el envío (por ejemplo 7,7% en lugar de 7%)." },
+      { kind: "fixed", text: "Si el catálogo de New Bytes se corta al actualizar, NODO conserva el que tenías en vez de reemplazarlo por una lista incompleta." },
+    ],
+  },
+  {
     version: "2.41.1",
     date: "2026-12-09",
     title: "Pedidos a Air más firmes",

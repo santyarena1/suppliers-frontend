@@ -1,3 +1,4 @@
+import { learnedIibb } from "./learned-iibb";
 import { Injectable } from "@nestjs/common";
 import type { SaleMarginBase } from "@nodo/shared";
 import { PrismaService } from "../prisma/prisma.service";
@@ -85,7 +86,7 @@ export class SaleMarginRulesService {
       policies.set(c.provider, {
         manualIibbPercent: num(c.manualIibbPercent),
         manualPerceptionsPercent: num(c.manualPerceptionsPercent),
-        learnedIibbPercent: num(c.learnedIibbPercent),
+        learnedIibbPercent: learnedIibb(c.learnedIibbPercent),
       });
     }
     return { rules, bases, policies, conditions: await this.conditions(rows.map((r) => r.ruleKey)) };

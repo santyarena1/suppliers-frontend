@@ -5,7 +5,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { PortalCartSnapshotService } from "./portal-cart-snapshot.service";
 import { decodeHttpText } from "./http-text";
 import { mapProviderDraft, orderOwner, type OrderAuthor } from "./provider-draft";
-import { portalAccountKey, withPortalCartLock } from "./portal-cart-lock";
+import { portalAccountKey, withPortalCartLock, withPortalCartLockThen } from "./portal-cart-lock";
 import {
   decodeEntities,
   parseOrdersTable,
@@ -162,6 +162,15 @@ export function invidShortLines(
   }
   return out;
 }
+
+/** Código del producto que Invid nombra al rechazar la cotización: «No hay stock suficiente de «…» (Cód. 0415850)». */
+export function invidRejectedCode(message: string | undefined): string | null {
+  if (!message || !/stock/i.test(message)) return null;
+  return message.match(/\(C[oó]d\.\s*([^)\s]+)\s*\)/i)?.[1] ?? null;
+}
+
+/** Cuántos productos sin stock se apartan, de a uno, para cotizar el resto. */
+const MAX_REJECTED_LINES = 8;
 
 /**
  * Crea un borrador de pedido en el portal de Invid desde Nodo.
@@ -320,8 +329,11 @@ export class InvidOrderService {
   }
 
   /** Vacía el carrito real de Invid para esta sesión antes de armar el pedido nuevo. */
-  private async clearCart(cookie: string): Promise<{ cookie: string; csrf: string | null; formToken: string | null }> {
-    const cart = await this.cartPage(cookie);
+  private async clearCart(
+    cookie: string,
+    known?: InvidCheckoutPage
+  ): Promise<{ cookie: string; csrf: string | null; formToken: string | null }> {
+    const cart = known ? { cookie, page: known } : await this.cartPage(cookie);
     let current = cart.cookie;
     const csrf = cart.page.csrf;
     const formToken = cart.page.formToken;
@@ -471,9 +483,11 @@ export class InvidOrderService {
     let items = requested;
     let sync: CartSyncChanges | undefined;
     let previousSnapshot: Record<string, number> | null = null;
+    let knownPage: InvidCheckoutPage | undefined;
     if (reconcileFor) {
       const cart = await this.cartPage(cookie);
       cookie = cart.cookie;
+      knownPage = cart.page;
       const portalLines: InvidCheckoutRow[] = cart.page.rows;
       previousSnapshot = await this.cartSnapshots.load(reconcileFor.tenantId, "INVID");
       const reconciled = reconcilePortalCart(requested, portalLines, previousSnapshot, {
@@ -489,11 +503,11 @@ export class InvidOrderService {
       );
     }
 
-    const cleared = await this.clearCart(cookie);
+    const cleared = await this.clearCart(cookie, knownPage);
     cookie = cleared.cookie;
     if (!cleared.formToken) this.logger.warn("Invid: el carrito no trae _token_csrf; se intenta sumar sin token");
 
-    const added: { code: string; qty: number; name: string }[] = [];
+    let added: { code: string; qty: number; name: string }[] = [];
     const itemErrors: PreparedCart["itemErrors"] = [];
     for (const item of items) {
       try {
@@ -501,10 +515,11 @@ export class InvidOrderService {
         cookie = res.cookie;
         added.push({ code: item.code, qty: item.qty, name: res.name });
       } catch (err) {
-        const message = err instanceof BadRequestException
-          ? String(err.message)
-          : `Invid rechazó el producto ${item.code} (sin stock o código inválido)`;
-        itemErrors.push({ code: item.code, name: item.name, message });
+        // Un corte de conexión no es falta de stock: no se marca el producto.
+        if (!(err instanceof BadRequestException)) {
+          throw new BadGatewayException(`Invid no respondió al cargar ${item.name || item.code}. Probá de nuevo en un momento.`);
+        }
+        itemErrors.push({ code: item.code, name: item.name, message: String(err.message) });
       }
     }
 
@@ -532,7 +547,11 @@ export class InvidOrderService {
 
     let quote: InvidQuote | null = null;
     let stockMessage: string | undefined;
-    if (added.length > 0 && itemErrors.length === 0) {
+    // Invid rechaza la cotización entera por un solo producto sin stock. Para
+    // mostrar el carrito se aparta ese producto y se cotiza el resto; al
+    // confirmar no: el pedido sale completo o no sale.
+    let rows = page.rows;
+    for (let attempt = 0; added.length > 0 && (reconcileFor || itemErrors.length === 0); attempt++) {
       const quoted = await this.quoteCart(cookie, page.csrf, {
         addressId: input.addressId,
         delivery: delivery.value === "3" && !input.expresoId ? "1" : delivery.value,
@@ -545,17 +564,35 @@ export class InvidOrderService {
       cookie = quoted.cookie;
       quote = quoted.quote;
       stockMessage = quoted.message;
-    } else if (itemErrors.length > 0) {
+      const code = quote ? null : invidRejectedCode(quoted.message);
+      const rejected = code ? added.find((a) => a.code === code) : undefined;
+      if (!reconcileFor || !rejected || attempt >= MAX_REJECTED_LINES) break;
+      itemErrors.push({
+        code: rejected.code,
+        name: items.find((i) => i.code === rejected.code)?.name || rejected.name,
+        message: quoted.message ?? "Invid no tiene stock",
+      });
+      added = added.filter((a) => a.code !== rejected.code);
+      const row = rows.find((r) => r.code === rejected.code);
+      if (!row || added.length === 0) break;
+      const removed = await this.action(cookie, page.csrf, "eliminar", { indice: String(row.index), cantidad: String(row.qty) }, 20_000);
+      cookie = removed.cookie;
+      if (!removed.exito) break;
+      const again = await this.cartPage(cookie);
+      cookie = again.cookie;
+      rows = again.page.rows;
+    }
+    if (itemErrors.length > 0) {
       stockMessage = itemErrors.length === 1
         ? itemErrors[0].message
-        : `${itemErrors.length} productos no se pudieron cargar en Invid.`;
+        : `${itemErrors.length} productos no tienen stock o no se pudieron cargar en Invid.`;
     }
 
     // Con el nombre que tiene en NODO, que es como el comercio lo reconoce.
     const short = quote
       ? invidShortLines(added.map((a) => ({ ...a, name: items.find((i) => i.code === a.code)?.name || a.name })), quote)
       : [];
-    if (short.length > 0) {
+    if (short.length > 0 && itemErrors.length === 0) {
       stockMessage = `Invid no tiene stock para todo: ${short
         .map((s) => `${s.name}: pediste ${s.requested}, hay ${s.available}`)
         .join(" · ")}`;
@@ -632,7 +669,7 @@ export class InvidOrderService {
    * leídas del checkout autenticado. No crea el pedido.
    */
   preview(credentials: Record<string, string>, input: InvidDraftInput, reconcileFor?: PortalReconcileFor) {
-    return withPortalCartLock(portalAccountKey("INVID", credentials.username), () =>
+    return withPortalCartLockThen(portalAccountKey("INVID", credentials.username), () =>
       this.previewUnlocked(credentials, input, reconcileFor)
     );
   }
@@ -643,12 +680,14 @@ export class InvidOrderService {
     // de una sesión vencida: si esta queda cargada, el comercio puede entrar
     // al portal y encontrarse los productos de NODO sumados a los suyos. Se
     // deja vacía; el borrador la vuelve a armar al confirmar.
-    try {
-      await this.clearCart(prepared.cookie);
-    } catch (err) {
-      this.logger.warn(`No se pudo vaciar el carrito de Invid después de cotizar: ${String(err)}`);
-    }
-    return {
+    const cleanup = async () => {
+      try {
+        await this.clearCart(prepared.cookie);
+      } catch (err) {
+        this.logger.warn(`No se pudo vaciar el carrito de Invid después de cotizar: ${String(err)}`);
+      }
+    };
+    const value = {
       items: prepared.items,
       sync: prepared.sync,
       address: prepared.address,
@@ -671,6 +710,7 @@ export class InvidOrderService {
       total: prepared.total,
       note: "Esto todavía no crea el pedido. Al confirmar, Invid deja un borrador pendiente y el vendedor de la cuenta te contacta.",
     };
+    return { value, cleanup };
   }
 
   async listDrafts(tenantId: string) {

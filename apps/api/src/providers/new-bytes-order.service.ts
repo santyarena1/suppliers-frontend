@@ -36,7 +36,16 @@ import { parseNbDropshippingFee } from "./new-bytes-extras.mapper";
 
 /** Cuántos productos recuerda la foto de New Bytes (lo último que cargó NODO). */
 const NB_SNAPSHOT_MAX_CODES = 300;
+/** Hasta acá el catálogo leído se usa tal cual; después se vuelve a bajar por atrás. */
 const NB_CATALOG_CACHE_MS = 60_000;
+/** Más viejo que esto no sirve para hablar de stock. */
+const NB_CATALOG_MAX_AGE_MS = 10 * 60_000;
+/** Lo que una cotización espera al catálogo si todavía no hay uno: sigue sin control de stock. */
+const NB_CATALOG_WAIT_MS = 3_000;
+/** Al confirmar se espera más, porque de eso depende avisar qué falta. */
+const NB_CATALOG_WAIT_CONFIRM_MS = 20_000;
+/** Después de una falla no se insiste enseguida. */
+const NB_CATALOG_RETRY_MS = 2 * 60_000;
 
 function nbAccountKey(credentials: Record<string, string>): string {
   return portalAccountKey("NEW_BYTES", parseNbCredentials(credentials).user);
@@ -93,7 +102,7 @@ interface PreparedCart {
   loaded: CartLine[] | null;
   /** Solo nombres de campos de `GET carrito`, para el log cuando no se puede leer. */
   cartShape: string;
-  items: { code: string; qty: number; name: string; price: number; subtotal: number; ivaPercent?: number; stock?: number; inCart: number }[];
+  items: { code: string; qty: number; name: string; price: number; subtotal: number; finalPrice?: number; ivaPercent?: number; stock?: number; inCart: number }[];
   /** Lo que New Bytes no puede vender en la cantidad pedida, según su catálogo. */
   short: NbShortLine[];
   catalog: Map<string, NbCatalogStock> | null;
@@ -188,6 +197,19 @@ export function nbLoadedLines(body: unknown): CartLine[] | null {
     lines.push({ code, qty });
   }
   return lines;
+}
+
+/**
+ * ¿El carrito de New Bytes tiene algo que NODO no cargó? Pasa si el vaciado
+ * falla: `carrito/item` suma encima de lo viejo y los precios salen mal.
+ * Menos unidades de las pedidas no cuenta: eso es falta de stock.
+ */
+export function nbCartHasLeftovers(loaded: CartLine[] | null, items: CartLine[]): boolean {
+  if (!loaded) return false;
+  const asked = new Map(items.map((it) => [String(it.code), it.qty]));
+  const got = new Map<string, number>();
+  for (const line of loaded) got.set(line.code, (got.get(line.code) ?? 0) + line.qty);
+  return [...got].some(([code, qty]) => qty > (asked.get(code) ?? 0));
 }
 
 export interface NbShortLine {
@@ -301,6 +323,7 @@ function cartItemsFromBody(
     const price = asNumber(priceObj?.value) ?? asNumber(rec.price) ?? 0;
     const line = qty === inCart ? asNumber(rec.subtotal) ?? price * qty : price * qty;
     const ivaPercent = asNumber(priceObj?.iva);
+    const finalPrice = asNumber(priceObj?.finalPrice);
     return {
       code,
       qty,
@@ -308,6 +331,7 @@ function cartItemsFromBody(
       price,
       subtotal: line,
       ...(ivaPercent != null ? { ivaPercent } : {}),
+      ...(finalPrice != null ? { finalPrice } : {}),
       ...(stock != null ? { stock: Math.max(0, stock) } : {}),
       inCart,
     };
@@ -329,6 +353,8 @@ export class NewBytesOrderService {
   private readonly logger = new Logger(NewBytesOrderService.name);
   /** El catálogo pesa: varias cotizaciones seguidas de la misma cuenta lo comparten un minuto. */
   private readonly catalogCache = new Map<string, { at: number; catalog: Map<string, NbCatalogStock> }>();
+  private readonly catalogLoading = new Map<string, Promise<Map<string, NbCatalogStock> | null>>();
+  private readonly catalogFailedAt = new Map<string, number>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -432,18 +458,67 @@ export class NewBytesOrderService {
     }
   }
 
+  /** Una sola descarga del catálogo por cuenta a la vez, compartida por todos los que lo esperan. */
+  private loadCatalogStock(api: NewBytesApiClient, account: string) {
+    const running = this.catalogLoading.get(account);
+    if (running) return running;
+    const load = (async () => {
+      try {
+        const catalog = nbCatalogStock(await api.get("/"));
+        if (catalog) {
+          this.catalogCache.set(account, { at: Date.now(), catalog });
+          this.catalogFailedAt.delete(account);
+        } else {
+          this.catalogFailedAt.set(account, Date.now());
+          this.logger.warn("New Bytes: catálogo vacío, no se puede controlar el stock");
+        }
+        return catalog;
+      } catch (err) {
+        this.catalogFailedAt.set(account, Date.now());
+        this.logger.warn(`New Bytes: no se pudo leer el catálogo para controlar el stock: ${err instanceof Error ? err.message : String(err)}`);
+        return null;
+      } finally {
+        this.catalogLoading.delete(account);
+      }
+    })();
+    this.catalogLoading.set(account, load);
+    return load;
+  }
+
+  /**
+   * Stock del catálogo sin frenar el carrito: bajarlo tarda decenas de segundos.
+   * Cotizando se usa el último leído y se actualiza por atrás; al confirmar se
+   * pide de nuevo y se lo espera un rato.
+   */
   private async readCatalogStock(api: NewBytesApiClient, account: string, fresh: boolean) {
     const hit = this.catalogCache.get(account);
-    if (!fresh && hit && Date.now() - hit.at < NB_CATALOG_CACHE_MS) return hit.catalog;
-    try {
-      const catalog = nbCatalogStock(await api.get("/"));
-      if (catalog) this.catalogCache.set(account, { at: Date.now(), catalog });
-      else this.logger.warn("New Bytes: catálogo vacío, no se puede controlar el stock");
-      return catalog;
-    } catch (err) {
-      this.logger.warn(`New Bytes: no se pudo leer el catálogo para controlar el stock: ${err instanceof Error ? err.message : String(err)}`);
-      return null;
-    }
+    const age = hit ? Date.now() - hit.at : Infinity;
+    if (!fresh && hit && age < NB_CATALOG_CACHE_MS) return hit.catalog;
+    const stale = hit && age < NB_CATALOG_MAX_AGE_MS ? hit.catalog : null;
+    const failedAt = this.catalogFailedAt.get(account);
+    if (!fresh && failedAt != null && Date.now() - failedAt < NB_CATALOG_RETRY_MS) return stale;
+
+    const load = this.loadCatalogStock(api, account);
+    if (!fresh && stale) return stale;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const giveUp = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), fresh ? NB_CATALOG_WAIT_CONFIRM_MS : NB_CATALOG_WAIT_MS);
+    });
+    const loaded = await Promise.race([load, giveUp]);
+    clearTimeout(timer);
+    return loaded ?? stale;
+  }
+
+  private async loadCart(api: NewBytesApiClient, items: NewBytesCartItems["items"]) {
+    await this.resetCart(api);
+    await api.post(
+      "carrito/item",
+      items.map((it) => ({
+        productId: Number(it.code) || it.code,
+        amount: it.qty,
+        type: 0,
+      }))
+    );
   }
 
   /**
@@ -461,21 +536,23 @@ export class NewBytesOrderService {
     if (items.length === 0) throw new BadRequestException("No hay productos de NewBytes en el pedido");
     const api = await this.login(credentials);
 
-    await this.resetCart(api);
-    const catalog = await this.readCatalogStock(api, nbAccountKey(credentials), freshStock);
-    await api.post(
-      "carrito/item",
-      items.map((it) => ({
-        productId: Number(it.code) || it.code,
-        amount: it.qty,
-        type: 0,
-      }))
-    );
+    const [catalog] = await Promise.all([
+      this.readCatalogStock(api, nbAccountKey(credentials), freshStock),
+      this.loadCart(api, items),
+    ]);
     // Lo que cargó NODO: al volver a leer el carrito de New Bytes, eso no es "algo cargado en el portal".
     if (tenantId) await this.rememberLoaded(tenantId, items);
 
-    const [cartBody, subtotalesRaw, availabilityRaw, paymentsRaw, addressesRaw] = await Promise.all([
-      api.get("carrito"),
+    let cartBody: unknown = await api.get("carrito");
+    if (nbCartHasLeftovers(nbLoadedLines(cartBody), items)) {
+      this.logger.warn("New Bytes: el carrito quedó con productos de antes; se vacía y se vuelve a cargar");
+      await this.loadCart(api, items);
+      cartBody = await api.get("carrito");
+      if (nbCartHasLeftovers(nbLoadedLines(cartBody), items)) {
+        throw new BadGatewayException("New Bytes no vació el carrito anterior y los precios saldrían mal. Probá de nuevo en un momento.");
+      }
+    }
+    const [subtotalesRaw, availabilityRaw, paymentsRaw, addressesRaw] = await Promise.all([
       api.get("carrito/subtotales").catch(() => null),
       api.get("carrito/availability").catch(() => null),
       api.get("carrito/mediosDePago").catch(() => []),
@@ -539,6 +616,17 @@ export class NewBytesOrderService {
     return payment;
   }
 
+  private cartBase(prepared: PreparedCart) {
+    return {
+      items: prepared.items,
+      payments: prepared.payments,
+      addresses: prepared.addresses.map(publicAddress),
+      subtotales: prepared.subtotales.raw,
+      availability: prepared.availability,
+      stockOk: prepared.availability.ok && prepared.short.length === 0,
+    };
+  }
+
   private publicCart(prepared: PreparedCart) {
     const perc = prepared.subtotales.perceptions ?? 0;
     const perceptionLines = perc > 0.0005
@@ -547,14 +635,27 @@ export class NewBytesOrderService {
     const subtotal = prepared.subtotales.subtotalUsd ?? prepared.items.reduce((sum, it) => sum + it.subtotal, 0);
     const iva = prepared.subtotales.iva ?? 0;
     const reported = prepared.subtotales.totalUsd;
+    // New Bytes suma también lo que no puede vender: se descuenta para que el
+    // total sea el de lo que entra en el pedido.
+    const missing = prepared.items.filter((it) => it.inCart > it.qty);
+    if (missing.length > 0) {
+      const net = prepared.items.reduce((sum, it) => sum + it.subtotal, 0);
+      const removedNet = missing.reduce((sum, it) => sum + it.price * (it.inCart - it.qty), 0);
+      const removedFinal = missing.reduce((sum, it) => sum + (it.finalPrice ?? it.price * (1 + (it.ivaPercent ?? 0) / 100)) * (it.inCart - it.qty), 0);
+      const ratio = subtotal > 0 ? Math.max(0, subtotal - removedNet) / subtotal : 0;
+      const keptPerc = perc * ratio;
+      return {
+        ...this.cartBase(prepared),
+        subtotal: net,
+        iva: iva * ratio,
+        perceptions: keptPerc,
+        perceptionLines: perceptionLines.map((l) => ({ ...l, amount: keptPerc })),
+        total: Math.max(0, Math.round(((reported ?? subtotal + iva + perc) - removedFinal - (perc - keptPerc)) * 100) / 100),
+      };
+    }
     const computed = Math.round((subtotal + iva + perc) * 100) / 100;
     return {
-      items: prepared.items,
-      payments: prepared.payments,
-      addresses: prepared.addresses.map(publicAddress),
-      subtotales: prepared.subtotales.raw,
-      availability: prepared.availability,
-      stockOk: prepared.availability.ok && prepared.short.length === 0,
+      ...this.cartBase(prepared),
       subtotal,
       iva,
       perceptions: perc,

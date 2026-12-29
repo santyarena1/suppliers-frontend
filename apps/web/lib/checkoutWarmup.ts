@@ -27,6 +27,7 @@ import {
   type PolytechCheckoutPreview,
 } from "@/lib/api";
 import { getToken, isTokenExpired } from "@/lib/auth";
+import { lastCheckoutChoices, remembered } from "@/lib/checkoutMemory";
 import { readPortalDrops } from "@/lib/portalCartSync";
 import { rememberNbPortalCart } from "@/lib/nbPortalCart";
 import { cachedSubscription, capabilityAllowed } from "@/lib/subscription";
@@ -125,11 +126,18 @@ type Slot = {
   data: unknown;
   /** Cuándo quedó lista: pasado WARM_TTL_MS se vuelve a armar (el portal pudo cambiar). */
   readyAt?: number;
+  failedAt?: number;
   timer: ReturnType<typeof setTimeout> | null;
 };
 
 /** Un carrito armado hace rato ya no refleja el portal (precios, stock, sesión). */
 const WARM_TTL_MS = 8 * 60 * 1000;
+
+/** Si el distribuidor falló, no se insiste con el mismo carrito cada vez que se redibuja la pantalla. */
+const ERROR_RETRY_MS = 30 * 1000;
+
+/** Al cambiar cantidades o sacar productos seguidos se arma una sola vez, con el resultado final. */
+const CHANGE_DEBOUNCE_MS = 700;
 
 const slots: Record<string, Slot> = {};
 
@@ -171,10 +179,18 @@ async function fetchWarm(provider: WarmProvider, items: CartLine[]): Promise<War
     const addresses = addrRes.data ?? [];
     const payments = payRes.data ?? [];
     const deliveries = delRes.data ?? [];
-    const addressId = addresses.find((a) => a.isDefault)?.id ?? addresses[0]?.id ?? "";
-    if (!addressId) throw new Error("No hay dirección de Invid para armar el carrito");
-    const paymentOption = payments.some((p) => p.value === "67") ? "67" : (payments[0]?.value ?? "67");
-    const deliveryOption = deliveries[0]?.value ?? "1";
+    const defaultAddressId = addresses.find((a) => a.isDefault)?.id ?? addresses[0]?.id ?? "";
+    if (!defaultAddressId) throw new Error("No hay dirección de Invid para armar el carrito");
+    // Con lo elegido en el último pedido: si no, el panel volvía a cotizar todo apenas abría.
+    const last = lastCheckoutChoices("INVID");
+    const addressId = remembered(last, "addressId", defaultAddressId, addresses.map((a) => a.id));
+    const paymentOption = remembered(
+      last,
+      "paymentOption",
+      payments.some((p) => p.value === "67") ? "67" : (payments[0]?.value ?? "67"),
+      payments.map((p) => p.value)
+    );
+    const deliveryOption = remembered(last, "deliveryOption", deliveries[0]?.value ?? "1", deliveries.map((d) => d.value));
     const preview = (await invidCheckoutApi.preview({
       items,
       addressId,
@@ -195,18 +211,21 @@ async function fetchWarm(provider: WarmProvider, items: CartLine[]): Promise<War
   }
 
   if (provider === "NEW_BYTES") {
-    const [addrRes, payRes] = await Promise.all([
+    const quote = async () => {
+      // Primero se mira qué tiene cargado la cuenta: la cotización lo reemplaza por NODO.
+      try {
+        const portal = (await newBytesCheckoutApi.portalCart()).data;
+        rememberNbPortalCart(portal.items ?? [], items);
+      } catch {
+        // Sin lectura del portal igual se puede comprar.
+      }
+      return (await newBytesCheckoutApi.preview({ items, delivery: "pickup" })).data;
+    };
+    const [addrRes, payRes, preview] = await Promise.all([
       newBytesCheckoutApi.addresses(),
       newBytesCheckoutApi.payments(),
+      quote(),
     ]);
-    // Primero se mira qué tiene cargado la cuenta: la cotización lo reemplaza por NODO.
-    try {
-      const portal = (await newBytesCheckoutApi.portalCart()).data;
-      rememberNbPortalCart(portal.items ?? [], items);
-    } catch {
-      // Sin lectura del portal igual se puede comprar.
-    }
-    const preview = (await newBytesCheckoutApi.preview({ items, delivery: "pickup" })).data;
     return {
       addresses: addrRes.data ?? [],
       payments: payRes.data ?? preview.payments ?? [],
@@ -252,10 +271,11 @@ async function fetchWarm(provider: WarmProvider, items: CartLine[]): Promise<War
   }
 
   const options = (await airCheckoutApi.options()).data;
-  const sucursal = options.sucursales[0]?.value ?? "";
-  const vendedor = options.vendedores[0]?.value ?? "";
-  const pago = options.pagos[0]?.value ?? "01";
-  const entrega = "01";
+  const last = lastCheckoutChoices("AIR");
+  const sucursal = remembered(last, "sucursal", options.sucursales[0]?.value ?? "", options.sucursales.map((o) => o.value));
+  const vendedor = remembered(last, "vendedor", options.vendedores[0]?.value ?? "", options.vendedores.map((o) => o.value));
+  const pago = remembered(last, "pago", options.pagos[0]?.value ?? "01", options.pagos.map((o) => o.value));
+  const entrega = remembered(last, "entrega", "01", options.entregas.filter((e) => e.value !== "05").map((o) => o.value));
   const preview = (await airCheckoutApi.preview({
     items,
     sucursal,
@@ -305,11 +325,15 @@ export function ensureCheckoutWarmup(
 
   const itemsKey = cartItemsKey(items);
   const current = slots[provider];
-  const fresh = current?.status === "loading" || (current?.status === "ready" && Date.now() - (current.readyAt ?? 0) < WARM_TTL_MS);
+  const fresh =
+    current?.status === "loading" ||
+    (current?.status === "ready" && Date.now() - (current.readyAt ?? 0) < WARM_TTL_MS) ||
+    (current?.status === "error" && Date.now() - (current.failedAt ?? 0) < ERROR_RETRY_MS);
   if (current && current.itemsKey === itemsKey && fresh) {
     return;
   }
   if (current?.timer) clearTimeout(current.timer);
+  const wait = current && current.itemsKey !== itemsKey ? Math.max(debounceMs, CHANGE_DEBOUNCE_MS) : debounceMs;
 
   const generation = (current?.generation ?? 0) + 1;
   slots[provider] = {
@@ -336,6 +360,7 @@ export function ensureCheckoutWarmup(
       const slot = slots[provider];
       if (!slot || slot.generation !== generation) return;
       slot.status = "error";
+      slot.failedAt = Date.now();
       slot.data = null;
       slot.error = errMessage(err, "No se pudo armar el carrito en el distribuidor");
       const body = (err as { response?: { data?: { code?: unknown; details?: unknown } } })?.response?.data;
@@ -345,7 +370,7 @@ export function ensureCheckoutWarmup(
     }
   };
 
-  if (debounceMs <= 0) {
+  if (wait <= 0) {
     void run();
     return;
   }
@@ -353,7 +378,7 @@ export function ensureCheckoutWarmup(
     const slot = slots[provider];
     if (slot) slot.timer = null;
     void run();
-  }, debounceMs);
+  }, wait);
 }
 
 export function useCheckoutWarmup<P extends WarmProvider>(

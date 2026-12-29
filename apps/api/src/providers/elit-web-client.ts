@@ -121,7 +121,8 @@ export class ElitWebClient {
     readonly session: ElitLoginSession
   ) {}
 
-  static async login(credentials: Record<string, string>): Promise<ElitWebClient> {
+  /** `cartOnly`: solo la API del carrito; se ahorra el segundo login, el del sitio (cuenta y comprobantes). */
+  static async login(credentials: Record<string, string>, opts: { cartOnly?: boolean } = {}): Promise<ElitWebClient> {
     const creds = parseElitCredentials(credentials);
     if (!hasElitPortalLogin(creds)) {
       throw new BadGatewayException(
@@ -150,7 +151,7 @@ export class ElitWebClient {
       if (err instanceof BadRequestException || err instanceof BadGatewayException) throw err;
       throw new BadGatewayException(`No se pudo iniciar sesión en Elit: ${axiosErrorMessage(err, "error")}`);
     }
-    try {
+    if (!opts.cartOnly) try {
       const siteRes = await axios.post(ELIT_SITE_LOGIN, payload, {
         timeout: 20_000,
         headers: { "Content-Type": "application/json", Accept: "application/json" },
