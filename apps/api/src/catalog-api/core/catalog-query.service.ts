@@ -70,7 +70,7 @@ export class CatalogQueryService {
   ) {}
 
   async listOffers(principal: ApiPrincipal, query: ListQueryDto): Promise<Page<OfferView>> {
-    const view = await this.view(principal);
+    const view = await this.view(principal, { allowStale: true });
     const entries = this.filter(view.rows, query, view);
     const page = this.paginate(entries, query, "offers");
     return {
@@ -81,7 +81,7 @@ export class CatalogQueryService {
   }
 
   async listProducts(principal: ApiPrincipal, query: ListQueryDto): Promise<Page<ProductView>> {
-    const view = await this.view(principal);
+    const view = await this.view(principal, { allowStale: true });
     const groups = this.groups(view);
     const entries = this.filter(groups, query, view);
     const page = this.paginate(entries, query, "products");
@@ -93,14 +93,14 @@ export class CatalogQueryService {
   }
 
   async getOffer(principal: ApiPrincipal, offerId: string): Promise<{ data: OfferView; meta: ListMeta; row: CatalogRow }> {
-    const view = await this.view(principal);
+    const view = await this.view(principal, { allowStale: true });
     const row = this.index(view).byOfferId.get(offerId);
     if (!row) throw Errors.notFound("La oferta");
     return { data: offerView(row, view.ctx, true), meta: this.meta(view), row };
   }
 
   async getProduct(principal: ApiPrincipal, productId: string): Promise<{ data: ProductView; meta: ListMeta }> {
-    const view = await this.view(principal);
+    const view = await this.view(principal, { allowStale: true });
     const group = this.groups(view).find((g) => g.productId === productId);
     if (!group) throw Errors.notFound("El producto");
     return { data: productView(group, view.ctx), meta: this.meta(view) };
@@ -129,8 +129,9 @@ export class CatalogQueryService {
 
   // ---------- internos ----------
 
-  private async view(principal: ApiPrincipal): Promise<KeyView> {
-    const snapshot = await this.snapshots.get(principal.catalogTenantId);
+  /** `allowStale`: buscar y ver fichas no espera a que se rearme la foto (ver CatalogSnapshotService.get). */
+  private async view(principal: ApiPrincipal, opts: { allowStale?: boolean } = {}): Promise<KeyView> {
+    const snapshot = await this.snapshots.get(principal.catalogTenantId, opts);
     const config = principal.config;
     const key = `${principal.clientId}:${hashConfig(config)}`;
     const cached = this.views.get(key);

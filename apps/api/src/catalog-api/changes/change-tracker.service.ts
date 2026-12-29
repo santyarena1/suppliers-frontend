@@ -91,6 +91,8 @@ export class ChangeTrackerService {
     try {
       for (const tenantId of await this.trackedTenants()) {
         await this.track(tenantId).catch((err) => this.logger.warn(`Cambios de ${tenantId}: ${(err as Error).message}`));
+        // La foto que usan las búsquedas de /v1 se arma por atrás: la búsqueda no espera el armado.
+        this.snapshots.warm(tenantId);
       }
     } finally {
       this.running = false;

@@ -18,6 +18,16 @@ import { SaleMarginRulesService, baseFor, conditionKey, type TenantSaleRules } f
 
 /** La foto se reusa este tiempo: alcanza para paginar sin rearmar en cada página. */
 const SNAPSHOT_TTL_MS = 60_000;
+/**
+ * Armar la foto tarda (10-30 s con ~11.000 ofertas). Buscar no la espera: hasta
+ * esta edad se contesta con la anterior y la nueva se arma por atrás. El carrito
+ * y el feed de cambios siguen pidiendo la foto al día.
+ */
+const SNAPSHOT_STALE_MAX_MS = 15 * 60_000;
+/** Un comercio que usó la API en este lapso tiene la foto armada de antemano… */
+const WARM_WINDOW_MS = 3 * 60 * 60_000;
+/** …y se rearma cada tanto, no en cada pasada del cron (cada armado pesa en la base). */
+const WARM_EVERY_MS = 5 * 60_000;
 const MAX_SNAPSHOTS = 30;
 const BATCH = 5_000;
 
@@ -66,6 +76,13 @@ const OFFER_SELECT = {
 
 type OfferWithProduct = Prisma.TenantProductOfferGetPayload<{ select: typeof OFFER_SELECT }>;
 
+interface CachedSnapshot {
+  at: number;
+  snapshot: CatalogSnapshot;
+  /** Hubo cambios después de armarla: sirve para buscar, no para cotizar. */
+  stale: boolean;
+}
+
 const num = (v: unknown): number | null => {
   if (v == null) return null;
   const n = Number(v);
@@ -82,8 +99,10 @@ const num = (v: unknown): number | null => {
 @Injectable()
 export class CatalogSnapshotService {
   private readonly logger = new Logger(CatalogSnapshotService.name);
-  private readonly cache = new Map<string, { at: number; snapshot: CatalogSnapshot }>();
+  private readonly cache = new Map<string, CachedSnapshot>();
   private readonly building = new Map<string, Promise<CatalogSnapshot>>();
+  private readonly lastUsed = new Map<string, number>();
+  private readonly invalidatedAt = new Map<string, number>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -93,9 +112,47 @@ export class CatalogSnapshotService {
     private readonly saleRules: SaleMarginRulesService
   ) {}
 
-  async get(tenantId: string): Promise<CatalogSnapshot> {
+  /**
+   * La foto del comercio. Con `allowStale` (búsquedas y fichas) una foto vencida
+   * o invalidada de menos de 15 min se devuelve enseguida y se rearma por atrás;
+   * sin eso (carrito, cambios, webhooks) se espera la foto al día.
+   */
+  async get(tenantId: string, opts: { allowStale?: boolean } = {}): Promise<CatalogSnapshot> {
+    const now = Date.now();
+    this.lastUsed.set(tenantId, now);
     const hit = this.cache.get(tenantId);
-    if (hit && Date.now() - hit.at < SNAPSHOT_TTL_MS) return hit.snapshot;
+    const age = hit ? now - hit.at : Infinity;
+    if (hit && !hit.stale && age < SNAPSHOT_TTL_MS) return hit.snapshot;
+    if (hit && opts.allowStale && age < SNAPSHOT_STALE_MAX_MS) {
+      this.refreshInBackground(tenantId);
+      return hit.snapshot;
+    }
+    return this.refresh(tenantId);
+  }
+
+  /** Hubo cambios: la foto queda marcada para rearmar, pero sirve de respaldo para buscar. */
+  invalidate(tenantId: string) {
+    this.invalidatedAt.set(tenantId, Date.now());
+    const hit = this.cache.get(tenantId);
+    if (hit) this.cache.set(tenantId, { ...hit, stale: true });
+  }
+
+  /**
+   * Para el cron: arma la foto por atrás si el comercio usó la API hace poco y la
+   * que hay tiene más de 5 min (o no hay). Así la primera búsqueda del rato no
+   * paga el armado. Devuelve si arrancó un armado.
+   */
+  warm(tenantId: string, now = Date.now()): boolean {
+    const used = this.lastUsed.get(tenantId);
+    if (used == null || now - used > WARM_WINDOW_MS) return false;
+    if (this.building.has(tenantId)) return false;
+    const hit = this.cache.get(tenantId);
+    if (hit && now - hit.at < WARM_EVERY_MS) return false;
+    this.refreshInBackground(tenantId);
+    return true;
+  }
+
+  private refresh(tenantId: string): Promise<CatalogSnapshot> {
     let pending = this.building.get(tenantId);
     if (!pending) {
       pending = this.build(tenantId).finally(() => this.building.delete(tenantId));
@@ -104,8 +161,11 @@ export class CatalogSnapshotService {
     return pending;
   }
 
-  invalidate(tenantId: string) {
-    this.cache.delete(tenantId);
+  private refreshInBackground(tenantId: string) {
+    // Si falla se sigue usando la foto anterior; el próximo pedido lo vuelve a intentar.
+    this.refresh(tenantId).catch((err: unknown) =>
+      this.logger.warn(`Catálogo ${tenantId}: no se pudo rearmar por atrás: ${err instanceof Error ? err.message : String(err)}`)
+    );
   }
 
   /** Distribuidores que la API puede exponer para este comercio, con su estado. */
@@ -178,11 +238,13 @@ export class CatalogSnapshotService {
     }
 
     const snapshot: CatalogSnapshot = { tenantId, builtAt: new Date(), rows, providers };
-    if (this.cache.size >= MAX_SNAPSHOTS) {
+    if (!this.cache.has(tenantId) && this.cache.size >= MAX_SNAPSHOTS) {
       const oldest = [...this.cache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
       if (oldest) this.cache.delete(oldest[0]);
     }
-    this.cache.set(tenantId, { at: Date.now(), snapshot });
+    // Un cambio que llegó mientras se armaba puede no estar en esta foto: queda para rearmar.
+    const stale = (this.invalidatedAt.get(tenantId) ?? 0) >= started;
+    this.cache.set(tenantId, { at: Date.now(), snapshot, stale });
     this.logger.debug(`Catálogo ${tenantId}: ${rows.length} ofertas en ${Date.now() - started} ms`);
     return snapshot;
   }
