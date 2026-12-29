@@ -26,6 +26,14 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.41.3",
+    date: "2026-12-29",
+    title: "Las búsquedas por la API vuelven a ser al instante",
+    changes: [
+      { kind: "fixed", text: "Los sistemas conectados a NODO (como AcuStock) ya no esperan 15 a 30 segundos en la primera búsqueda: el catálogo se actualiza por detrás mientras se responde al instante. El carrito y los pedidos siguen usando siempre los precios al día." },
+    ],
+  },
+  {
     version: "2.41.2",
     date: "2026-12-29",
     title: "Carritos más rápidos y percepciones bien calculadas",
